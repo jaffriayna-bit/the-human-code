@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="top"><a class="brand" href="#"><span class="mark">HC</span><span>THE HUMAN CODE<small>by Ayna Jaffri</small></span></a><button id="lang" class="ghost" type="button">Roman Urdu</button></header>
+<header class="top"><a class="brand" href="#"><span class="mark">HC</span><span>THE HUMAN CODE<small>by Ayna Jaffri</small></span></a><button id="lang" class="ghost" type="button">Roman Urdu</button><button id="adminOpen" class="ghost" type="button">Owner Login</button></header>
 <main>
 <section id="intro" class="hero panel">
 <p class="eyebrow">BEHAVIOR • SELF-REFLECTION • AWARENESS</p>
@@ -34,7 +34,16 @@
 <p class="notice">Your answers describe self-reported patterns in this moment. They are not a fixed personality label, clinical assessment, or scientific score.</p>
 <button id="restart" class="primary">Start again ↻</button>
 </section>
+<section id="adminPanel" class="panel hidden" aria-live="polite">
+<p class="eyebrow">PRIVATE ACCESS</p><h2>THE HUMAN CODE — Admin</h2>
+<form id="adminLogin">
+<label>Email<input id="adminEmail" type="email" autocomplete="username" required value="jaffriayna@gmail.com"></label>
+<label>Password<input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Enter your password"></label>
+<button class="primary" type="submit">Sign in securely</button><p id="adminError" class="error" role="alert"></p>
+</form>
+<div id="adminDashboard" class="hidden"><p id="adminWelcome"></p><h3>Access overview</h3><p id="adminStats">Loading…</p><button id="adminLogout" class="ghost" type="button">Sign out</button></div>
+</section>
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.55.0"></script><script src="app.js"></script>
 </body></html>
