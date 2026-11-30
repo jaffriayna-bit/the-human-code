@@ -1,0 +1,1 @@
+document.addEventListener('DOMContentLoaded',()=>{const start=document.getElementById('start');if(start){start.addEventListener('click',()=>{document.getElementById('error').textContent='The app interface is connected. Full assessment flow is being configured.';});}});
