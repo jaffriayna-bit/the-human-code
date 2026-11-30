@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827"><meta name="description" content="THE HUMAN CODE by Ayna Jaffri — a reflective exploration of everyday behavior patterns.">
+<title>THE HUMAN CODE — by Ayna Jaffri</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="#"><span class="mark">HC</span><span>THE HUMAN CODE<small>by Ayna Jaffri</small></span></a><button id="lang" class="ghost" type="button">Roman Urdu</button></header>
+<main>
+<section id="intro" class="hero panel">
+<p class="eyebrow">BEHAVIOR • SELF-REFLECTION • AWARENESS</p>
+<h1>Understand patterns.<br><em>Discover perspectives.</em></h1>
+<p id="introCopy">Explore how you respond to everyday situations through a short, private self-reflection experience.</p>
+<div class="chips"><span>10 questions</span><span>Free experience</span><span>About 3–5 minutes</span></div>
+<p class="notice" id="disclaimer">This is a reflective, non-clinical self-assessment. It is not a diagnosis or a validated psychometric test.</p>
+<label class="consent"><input id="researchConsent" type="checkbox"> <span id="consentCopy">I agree that my de-identified responses may be used for research. Optional.</span></label>
+<button id="start" class="primary">Begin your reflection <span>→</span></button>
+<p id="error" class="error" role="alert"></p>
+</section>
+<section id="quiz" class="panel hidden" aria-live="polite">
+<div class="quizhead"><span id="counter">QUESTION 1 OF 10</span><span id="percent">0%</span></div>
+<div class="progress"><span id="bar"></span></div>
+<h2 id="question"></h2>
+<div id="answers" class="answers"></div>
+<div class="quizfoot"><button id="back" class="ghost" type="button">← Back</button><button id="next" class="primary" type="button" disabled>Continue →</button></div>
+<p id="quizError" class="error" role="alert"></p>
+</section>
+<section id="result" class="panel hidden">
+<p class="eyebrow">YOUR REFLECTION</p><h1 id="resultTitle">Your Behavioral Snapshot</h1>
+<p id="summary"></p><div id="dimensions" class="dimensions"></div>
+<h3>Reflection prompts</h3><ul id="prompts"></ul>
+<p class="notice">Your answers describe self-reported patterns in this moment. They are not a fixed personality label, clinical assessment, or scientific score.</p>
+<button id="restart" class="primary">Start again ↻</button>
+</section>
+<footer><span>© <span id="year"></span> Ayna Jaffri</span><span>Private by design • Non-clinical reflection</span></footer>
+</main>
+<script src="app.js"></script>
+</body></html>
