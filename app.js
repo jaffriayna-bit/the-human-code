@@ -1,7 +1,7 @@
-const API = "https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api";
+const API = "https://ebygvxayxugnbplqbnt.supabase.co/functions/v1/human-code-api";
 const SUPABASE_URL = "https://ebygvxayxugnbplqbnt.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds";
-const authClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const authClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 const $ = (id) => document.getElementById(id);
 let lang = "en", questions = [], answers = {}, index = 0, scanId = "", sessionToken = "";
 const romanQuestions = [
@@ -36,7 +36,7 @@ ur:{intro:"Rozmarra situations mein aap ka response samajhne ke liye ek short au
 const adminPanel = $("adminPanel");
 $("adminOpen").addEventListener("click",()=>{adminPanel.classList.toggle("hidden");});
 $("adminLogin").addEventListener("submit",async(e)=>{
- e.preventDefault(); $("adminError").textContent="Signing in…";
+ e.preventDefault(); if(!authClient){$("adminError").textContent="Secure login library did not load. Please refresh and try again.";return;} $("adminError").textContent="Signing in…";
  try {
   const {data,error}=await authClient.auth.signInWithPassword({email:$("adminEmail").value.trim(),password:$("adminPassword").value});
   if(error) throw error;
