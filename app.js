@@ -1,4 +1,7 @@
 const API = "https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api";
+const SUPABASE_URL = "https://ebygvxayxugnbplqbnt.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds";
+const authClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
 let lang = "en", questions = [], answers = {}, index = 0, scanId = "", sessionToken = "";
 const romanQuestions = [
@@ -29,6 +32,26 @@ const copy = {
 en:{intro:"Explore how you respond to everyday situations through a short, private self-reflection experience.",begin:"Begin your reflection",next:"Continue →",back:"← Back",finish:"Complete reflection",required:"Please choose an answer to continue.",saving:"Saving your response…",failed:"Something went wrong. Please try again.",consent:"I agree that my de-identified responses may be used for research. Optional.",notice:"This is a reflective, non-clinical self-assessment. It is not a diagnosis or a validated psychometric test.",prompts:["Which response felt most natural to you, and why?","Did any answer change depending on the situation or person involved?","What is one small behavior you would like to observe more consciously?"]},
 ur:{intro:"Rozmarra situations mein aap ka response samajhne ke liye ek short aur private self-reflection experience.",begin:"Reflection shuru karein",next:"Aage barhein →",back:"← Wapas",finish:"Reflection complete karein",required:"Aage barhne ke liye ek jawab select karein.",saving:"Aap ka jawab save ho raha hai…",failed:"Kuch masla hua. Dobara koshish karein.",consent:"Main razamand hoon ke meri pehchan ke baghair responses research mein use ho sakte hain. Yeh optional hai.",notice:"Yeh sirf self-reflection hai, diagnosis ya validated psychological test nahi.",prompts:["Kaunsa response aap ko sab se natural laga, aur kyun?","Kya kisi situation ya person ke mutabiq aap ka jawab badalta hai?","Kaunsi chhoti behavior ko aap zyada consciously observe karna chahenge?"]}
 };
+
+const adminPanel = $("adminPanel");
+$("adminOpen").addEventListener("click",()=>{adminPanel.classList.toggle("hidden");});
+$("adminLogin").addEventListener("submit",async(e)=>{
+ e.preventDefault(); $("adminError").textContent="Signing in…";
+ try {
+  const {data,error}=await authClient.auth.signInWithPassword({email:$("adminEmail").value.trim(),password:$("adminPassword").value});
+  if(error) throw error;
+  const {data:role,error:roleError}=await authClient.from("user_roles").select("role,is_active").eq("user_id",data.user.id).maybeSingle();
+  if(roleError) throw roleError;
+  if(!role || role.role!=="owner" || !role.is_active){await authClient.auth.signOut();throw new Error("This account does not have owner access.");}
+  $("adminLogin").classList.add("hidden"); $("adminDashboard").classList.remove("hidden");
+  $("adminWelcome").textContent="Signed in as "+data.user.email+" · Owner";
+  const {count,error:countError}=await authClient.from("user_roles").select("*",{count:"exact",head:true}).eq("role","staff").eq("is_active",true);
+  $("adminStats").textContent=countError?"Owner access active. Staff count unavailable.":"Active staff accounts: "+count+". Staff invitations and permission editor are not enabled yet.";
+  $("adminError").textContent="";
+ } catch(err){$("adminError").textContent=err.message||"Sign-in failed.";}
+});
+$("adminLogout").addEventListener("click",async()=>{await authClient.auth.signOut();$("adminDashboard").classList.add("hidden");$("adminLogin").classList.remove("hidden");$("adminPassword").value="";});
+
 function tr(key){return copy[lang][key]||copy.en[key]}
 async function api(payload){const response=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds","Authorization":"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||tr("failed"));return data}
 function show(id){["intro","quiz","result"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
