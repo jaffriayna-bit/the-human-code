@@ -169,7 +169,7 @@ async function loadAdminDashboard(){
   $("adminStats").textContent="Total records: "+data.reports.length+" · Completed: "+completed+" · Optional research consent: "+consented;
   renderReports(data.reports);
   if(data.role==="owner") renderStaff(data.staff||[]);
-  $("reportsMessage").textContent=data.reports.length?"Showing the latest "+data.reports.length+" records.":"No reflection records yet.";
+  $("reportsMessage").textContent=data.role==="staff"?(data.message||"Staff access is limited. Reflection records are owner-only."):(data.reports.length?"Showing the latest "+data.reports.length+" records.":"No reflection records yet.");
  }catch(err){$("reportsMessage").textContent=err.message||"Could not load records.";}
 }
 function renderReports(reports){
@@ -223,6 +223,21 @@ function renderStaff(staff){
  });
 }
 $("refreshReports").addEventListener("click",loadAdminDashboard);
+
+$("exportResearch").addEventListener("click",async()=>{
+ const button=$("exportResearch"),message=$("exportMessage");
+ button.disabled=true;message.textContent="Preparing consented, de-identified research export…";
+ try{
+  const data=await adminApi({action:"admin_export_research"});
+  const file=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(file),link=document.createElement("a");
+  link.href=url;link.download="human-code-consented-research-"+new Date().toISOString().slice(0,10)+".json";
+  document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+  message.textContent="Export ready: "+data.count+" completed, consented records. No names, emails, session IDs or participant timestamps are included.";
+ }catch(err){message.textContent=err.message||"Research export could not be prepared.";}
+ finally{button.disabled=false;}
+});
+
 $("staffInviteForm").addEventListener("submit",async(e)=>{
  e.preventDefault();const email=$("staffEmail").value.trim();
  $("staffMessage").textContent="Sending secure invitation…";
