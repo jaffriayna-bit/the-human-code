@@ -99,10 +99,18 @@ setPasswordForm.addEventListener("submit", async (e) => {
 });
 
 $("adminOpen").addEventListener("click",()=>{adminPanel.classList.toggle("hidden");});
-$("adminLogin").addEventListener("submit",async(e)=>{
- e.preventDefault(); if(!authClient){$("adminError").textContent="Secure login library did not load. Please refresh and try again.";return;} $("adminError").textContent="Signing in…";
+async function signInOwner(){
+ const button=$("adminSignIn");
+ const errorBox=$("adminError");
+ const email=$("adminEmail").value.trim();
+ const password=$("adminPassword").value;
+ if(!email || !password){errorBox.textContent="Please enter your email and password.";return;}
+ if(!authClient){errorBox.textContent="Secure login library did not load. Please refresh and try again.";return;}
+ button.disabled=true;
+ button.textContent="Signing in…";
+ errorBox.textContent="Connecting securely…";
  try {
-  const {data,error}=await authClient.auth.signInWithPassword({email:$("adminEmail").value.trim(),password:$("adminPassword").value});
+  const {data,error}=await authClient.auth.signInWithPassword({email,password});
   if(error) throw error;
   const {data:role,error:roleError}=await authClient.from("user_roles").select("role,is_active").eq("user_id",data.user.id).maybeSingle();
   if(roleError) throw roleError;
@@ -111,9 +119,16 @@ $("adminLogin").addEventListener("submit",async(e)=>{
   $("adminWelcome").textContent="Signed in as "+data.user.email+" · Owner";
   const {count,error:countError}=await authClient.from("user_roles").select("*",{count:"exact",head:true}).eq("role","staff").eq("is_active",true);
   $("adminStats").textContent=countError?"Owner access active. Staff count unavailable.":"Active staff accounts: "+count+". Staff invitations and permission editor are not enabled yet.";
-  $("adminError").textContent="";
- } catch(err){$("adminError").textContent=err.message||"Sign-in failed.";}
-});
+  errorBox.textContent="";
+ } catch(err){
+  errorBox.textContent=err.message||"Sign-in failed.";
+ } finally {
+  button.disabled=false;
+  button.textContent="Sign in securely";
+ }
+}
+$("adminSignIn").addEventListener("click",signInOwner);
+$("adminLogin").addEventListener("submit",(e)=>{e.preventDefault();signInOwner();});
 $("adminLogout").addEventListener("click",async()=>{await authClient.auth.signOut();$("adminDashboard").classList.add("hidden");$("adminLogin").classList.remove("hidden");$("adminPassword").value="";});
 
 function tr(key){return copy[lang][key]||copy.en[key]}
