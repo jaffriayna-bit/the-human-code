@@ -1,7 +1,9 @@
 const API = "https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api";
 const SUPABASE_URL = "https://ebygvxayxgugnbplqbnt.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds";
-const authClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const authClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true }
+}) : null;
 const $ = (id) => document.getElementById(id);
 let lang = "en", questions = [], answers = {}, index = 0, scanId = "", sessionToken = "";
 const romanQuestions = [
@@ -46,8 +48,9 @@ function showSetPassword(message="") {
 if (authClient) {
   authClient.auth.onAuthStateChange((event, session) => {
     const authType = new URLSearchParams(location.hash.slice(1)).get("type");
-    if ((event === "SIGNED_IN" || event === "PASSWORD_RECOVERY") &&
-        (authType === "invite" || authType === "recovery" || event === "PASSWORD_RECOVERY")) {
+    if (event === "PASSWORD_RECOVERY" ||
+        ((event === "SIGNED_IN" || event === "INITIAL_SESSION") &&
+         (authType === "invite" || authType === "recovery"))) {
       showSetPassword("Invitation/reset link verified. Ab apna naya password set karein.");
     }
   });
