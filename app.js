@@ -1,5 +1,5 @@
-const API = "https://ebygvxayxugnbplqbnt.supabase.co/functions/v1/human-code-api";
-const SUPABASE_URL = "https://ebygvxayxugnbplqbnt.supabase.co";
+const API = "https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api";
+const SUPABASE_URL = "https://ebygvxayxgugnbplqbnt.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds";
 const authClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 const $ = (id) => document.getElementById(id);
@@ -34,6 +34,67 @@ ur:{intro:"Rozmarra situations mein aap ka response samajhne ke liye ek short au
 };
 
 const adminPanel = $("adminPanel");
+const passwordTools = $("passwordTools");
+const recoveryForm = $("recoveryForm");
+const setPasswordForm = $("setPasswordForm");
+function showSetPassword(message="") {
+  passwordTools.classList.remove("hidden");
+  recoveryForm.classList.add("hidden");
+  setPasswordForm.classList.remove("hidden");
+  $("passwordMessage").textContent = message;
+}
+if (authClient) {
+  authClient.auth.onAuthStateChange((event, session) => {
+    const authType = new URLSearchParams(location.hash.slice(1)).get("type");
+    if ((event === "SIGNED_IN" || event === "PASSWORD_RECOVERY") &&
+        (authType === "invite" || authType === "recovery" || event === "PASSWORD_RECOVERY")) {
+      showSetPassword("Invitation/reset link verified. Ab apna naya password set karein.");
+    }
+  });
+}
+$("forgotPassword").addEventListener("click", () => {
+  passwordTools.classList.remove("hidden");
+  recoveryForm.classList.remove("hidden");
+  setPasswordForm.classList.add("hidden");
+  $("passwordMessage").textContent = "";
+});
+recoveryForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("passwordMessage").textContent = "Sending password reset email…";
+  try {
+    const email = $("recoveryEmail").value.trim();
+    const { error } = await authClient.auth.resetPasswordForEmail(email, {
+      redirectTo: "https://jaffriayna-bit.github.io/the-human-code/"
+    });
+    if (error) throw error;
+    $("passwordMessage").textContent = "Reset email sent. Inbox check karein.";
+  } catch (err) {
+    $("passwordMessage").textContent = err.message || "Could not send reset email.";
+  }
+});
+setPasswordForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const password = $("newPassword").value;
+  if (password.length < 8) {
+    $("passwordMessage").textContent = "Password kam az kam 8 characters ka hona chahiye.";
+    return;
+  }
+  if (password !== $("confirmNewPassword").value) {
+    $("passwordMessage").textContent = "Dono passwords match nahi karte.";
+    return;
+  }
+  $("passwordMessage").textContent = "Saving new password…";
+  try {
+    const { error } = await authClient.auth.updateUser({ password });
+    if (error) throw error;
+    $("passwordMessage").textContent = "Password updated. Ab Owner Login mein sign in kar sakti hain.";
+    $("adminPassword").value = "";
+    setPasswordForm.classList.add("hidden");
+  } catch (err) {
+    $("passwordMessage").textContent = err.message || "Password update failed.";
+  }
+});
+
 $("adminOpen").addEventListener("click",()=>{adminPanel.classList.toggle("hidden");});
 $("adminLogin").addEventListener("submit",async(e)=>{
  e.preventDefault(); if(!authClient){$("adminError").textContent="Secure login library did not load. Please refresh and try again.";return;} $("adminError").textContent="Signing in…";
