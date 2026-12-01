@@ -55,9 +55,22 @@
 </form>
 <p id="passwordMessage" class="error" role="status"></p>
 </div>
-<div id="adminDashboard" class="hidden"><p id="adminWelcome"></p><h3>Access overview</h3><p id="adminStats">Loading…</p><button id="adminLogout" class="ghost" type="button">Sign out</button></div>
+<div id="adminDashboard" class="hidden">
+<p id="adminWelcome"></p>
+<h3>Access overview</h3><p id="adminStats">Loading…</p>
+<div id="staffTools" class="hidden admin-tools">
+<h3>Staff access</h3>
+<form id="staffInviteForm" class="inline-form"><label>Staff email<input id="staffEmail" type="email" required placeholder="colleague@example.com"></label><button class="primary" type="submit">Send invitation</button></form>
+<p id="staffMessage" class="notice" role="status"></p><div id="staffList" class="admin-list"></div>
+</div>
+<h3>Reflection records</h3>
+<p class="notice">Private operational view. Records are anonymous session responses; staff cannot manage accounts.</p>
+<div class="admin-actions"><button id="refreshReports" class="ghost" type="button">Refresh records</button></div>
+<p id="reportsMessage" class="error" role="status"></p>
+<div id="reportsList" class="admin-list"></div>
+<button id="adminLogout" class="ghost" type="button">Sign out</button></div>
 </section>
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261201c"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261201d"></script>
 </body></html>
