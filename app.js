@@ -197,7 +197,9 @@ function renderReports(reports){
     const list=el("ol","");
     report.answers.forEach(a=>{
      const q=a.assessment_questions||{};
-     list.append(el("li","",(q.prompt||"Question")+": "+(a.answer?.value||"")));
+     const questionText=a.question_prompt||q.prompt||("Question "+(a.question_order||list.children.length+1));
+     const answerText=a.answer_text||(typeof a.answer==="string"?a.answer:(a.answer?.value||""));
+     list.append(el("li","",questionText+": "+(answerText||"Answer unavailable")));
     });
     details.append(list);card.append(details);
    }
