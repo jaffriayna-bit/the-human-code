@@ -129,12 +129,12 @@ async function signInOwner(){
   errorBox.textContent="Checking owner permissions…";
   const {data:role,error:roleError}=await authClient.from("user_roles").select("role,is_active").eq("user_id",data.user.id).maybeSingle();
   if(roleError) throw roleError;
-  if(!role || role.role!=="owner" || !role.is_active){await authClient.auth.signOut();throw new Error("This account does not have owner access.");}
+  if(!role || !["owner","staff"].includes(role.role) || !role.is_active){await authClient.auth.signOut();throw new Error("This account does not have active dashboard access.");}
   $("adminLogin").classList.add("hidden"); $("adminDashboard").classList.remove("hidden");
-  $("adminWelcome").textContent="Signed in as "+data.user.email+" · Owner";
-  const {count,error:countError}=await authClient.from("user_roles").select("*",{count:"exact",head:true}).eq("role","staff").eq("is_active",true);
-  $("adminStats").textContent=countError?"Owner access active. Staff count unavailable.":"Active staff accounts: "+count+". Staff invitations and permission editor are not enabled yet.";
+  $("adminWelcome").textContent="Signed in as "+data.user.email+" · "+(role.role==="owner"?"Owner":"Staff");
+  $("staffTools").classList.toggle("hidden",role.role!=="owner");
   errorBox.textContent="";
+  await loadAdminDashboard();
  } catch(err){
   errorBox.textContent=err.name==="AbortError"?"Connection timed out. Check internet and try again.":(err.message||"Sign-in failed. Please try again.");
  } finally {
@@ -144,6 +144,94 @@ async function signInOwner(){
 }
 $("adminSignIn").addEventListener("click",signInOwner);
 $("adminLogin").addEventListener("submit",(e)=>{e.preventDefault();signInOwner();});
+
+async function adminApi(payload){
+ const {data:{session}}=await authClient.auth.getSession();
+ if(!session?.access_token) throw new Error("Session expired. Sign in again.");
+ const response=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+session.access_token},body:JSON.stringify(payload)});
+ const data=await response.json();
+ if(!response.ok) throw new Error(data.error||"Admin request failed.");
+ return data;
+}
+function el(tag,cls,textValue){
+ const node=document.createElement(tag);
+ if(cls) node.className=cls;
+ if(textValue!==undefined) node.textContent=String(textValue);
+ return node;
+}
+async function loadAdminDashboard(){
+ $("reportsMessage").textContent="Loading private records…";
+ $("reportsList").replaceChildren();
+ try{
+  const data=await adminApi({action:"admin_list"});
+  const completed=data.reports.filter(r=>r.status==="completed").length;
+  const consented=data.reports.filter(r=>r.consented_to_research===true).length;
+  $("adminStats").textContent="Total records: "+data.reports.length+" · Completed: "+completed+" · Optional research consent: "+consented;
+  renderReports(data.reports);
+  if(data.role==="owner") renderStaff(data.staff||[]);
+  $("reportsMessage").textContent=data.reports.length?"Showing the latest "+data.reports.length+" records.":"No reflection records yet.";
+ }catch(err){$("reportsMessage").textContent=err.message||"Could not load records.";}
+}
+function renderReports(reports){
+ const root=$("reportsList");root.replaceChildren();
+ reports.forEach((report)=>{
+  const card=el("article","admin-record");
+  const head=el("div","record-head");
+  head.append(el("strong","",report.status==="completed"?"Completed reflection":"In progress"),el("span","",new Date(report.started_at).toLocaleString()));
+  card.append(head);
+  const meta=el("p","record-meta","Language: "+(report.language||"en")+" · Research consent: "+(report.consented_to_research?"Yes":"No"));
+  card.append(meta);
+  if(report.result){
+   card.append(el("h4","",report.result.profile_label||"Behavioral Snapshot"));
+   card.append(el("p","",report.result.summary||""));
+   const dimensions=el("div","report-dimensions");
+   Object.entries(report.result.dimension_scores||{}).forEach(([key,value])=>{
+    const item=el("div","report-dimension");
+    item.append(el("strong","",key.replaceAll("_"," ")),el("span","",value?.response||""));
+    dimensions.append(item);
+   });
+   card.append(dimensions);
+   if(report.answers?.length){
+    const details=el("details","");
+    details.append(el("summary","","View submitted answers"));
+    const list=el("ol","");
+    report.answers.forEach(a=>{
+     const q=a.assessment_questions||{};
+     list.append(el("li","",(q.prompt||"Question")+": "+(a.answer?.value||"")));
+    });
+    details.append(list);card.append(details);
+   }
+  }else card.append(el("p","record-meta","This reflection has not been completed."));
+  root.append(card);
+ });
+}
+function renderStaff(staff){
+ const root=$("staffList");root.replaceChildren();
+ if(!staff.length){root.append(el("p","record-meta","No staff accounts yet."));return;}
+ staff.forEach(person=>{
+  const row=el("div","staff-row");
+  const info=el("div","");
+  info.append(el("strong","",person.email),el("span","record-meta",person.is_active?"Active access":"Access paused"));
+  const toggle=el("button","ghost",person.is_active?"Pause access":"Reactivate");
+  toggle.type="button";
+  toggle.addEventListener("click",async()=>{
+   toggle.disabled=true;
+   try{await adminApi({action:"admin_set_staff_active",user_id:person.user_id,is_active:!person.is_active});await loadAdminDashboard();}
+   catch(err){$("staffMessage").textContent=err.message||"Could not update staff access.";toggle.disabled=false;}
+  });
+  row.append(info,toggle);root.append(row);
+ });
+}
+$("refreshReports").addEventListener("click",loadAdminDashboard);
+$("staffInviteForm").addEventListener("submit",async(e)=>{
+ e.preventDefault();const email=$("staffEmail").value.trim();
+ $("staffMessage").textContent="Sending secure invitation…";
+ const button=$("staffInviteForm").querySelector("button");button.disabled=true;
+ try{await adminApi({action:"admin_invite_staff",email});$("staffEmail").value="";$("staffMessage").textContent="Invitation sent to "+email+". Staff role is ready when they accept and sign in.";await loadAdminDashboard();}
+ catch(err){$("staffMessage").textContent=err.message||"Invitation could not be sent.";}
+ finally{button.disabled=false;}
+});
+
 $("adminLogout").addEventListener("click",async()=>{await authClient.auth.signOut();$("adminDashboard").classList.add("hidden");$("adminLogin").classList.remove("hidden");$("adminPassword").value="";});
 
 function tr(key){return copy[lang][key]||copy.en[key]}
