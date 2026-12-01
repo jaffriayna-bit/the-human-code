@@ -39,7 +39,7 @@
 <form id="adminLogin">
 <label>Email<input id="adminEmail" type="email" autocomplete="username" required value="jaffriayna@gmail.com"></label>
 <label>Password<input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Enter your password"></label>
-<button class="primary" type="submit">Sign in securely</button><p id="adminError" class="error" role="alert"></p>
+<button class="primary" type="submit">Sign in securely</button><button id="forgotPassword" class="ghost" type="button">Forgot password / Set password</button><div id="passwordTools" class="hidden"><form id="recoveryForm" class="hidden"><label>Account email<input id="recoveryEmail" type="email" required value="jaffriayna@gmail.com"></label><button class="ghost" type="submit">Send reset email</button></form><form id="setPasswordForm" class="hidden"><label>New password<input id="newPassword" type="password" minlength="8" autocomplete="new-password" required></label><label>Confirm new password<input id="confirmNewPassword" type="password" minlength="8" autocomplete="new-password" required></label><button class="primary" type="submit">Save new password</button></form><p id="passwordMessage" class="error" role="status"></p></div><p id="adminError" class="error" role="alert"></p>
 </form>
 <div id="adminDashboard" class="hidden"><p id="adminWelcome"></p><h3>Access overview</h3><p id="adminStats">Loading…</p><button id="adminLogout" class="ghost" type="button">Sign out</button></div>
 </section>
