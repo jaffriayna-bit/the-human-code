@@ -1,8 +1,22 @@
 const API = "https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api";
 const SUPABASE_URL = "https://ebygvxayxgugnbplqbnt.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds";
+const timeoutFetch = async (input, init = {}) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  if (init.signal) {
+    if (init.signal.aborted) controller.abort();
+    else init.signal.addEventListener("abort", () => controller.abort(), { once: true });
+  }
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
 const authClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true }
+  auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
+  global: { fetch: timeoutFetch }
 }) : null;
 const $ = (id) => document.getElementById(id);
 let lang = "en", questions = [], answers = {}, index = 0, scanId = "", sessionToken = "";
@@ -112,6 +126,7 @@ async function signInOwner(){
  try {
   const {data,error}=await authClient.auth.signInWithPassword({email,password});
   if(error) throw error;
+  errorBox.textContent="Checking owner permissions…";
   const {data:role,error:roleError}=await authClient.from("user_roles").select("role,is_active").eq("user_id",data.user.id).maybeSingle();
   if(roleError) throw roleError;
   if(!role || role.role!=="owner" || !role.is_active){await authClient.auth.signOut();throw new Error("This account does not have owner access.");}
@@ -121,7 +136,7 @@ async function signInOwner(){
   $("adminStats").textContent=countError?"Owner access active. Staff count unavailable.":"Active staff accounts: "+count+". Staff invitations and permission editor are not enabled yet.";
   errorBox.textContent="";
  } catch(err){
-  errorBox.textContent=err.message||"Sign-in failed.";
+  errorBox.textContent=err.name==="AbortError"?"Connection timed out. Check internet and try again.":(err.message||"Sign-in failed. Please try again.");
  } finally {
   button.disabled=false;
   button.textContent="Sign in securely";
