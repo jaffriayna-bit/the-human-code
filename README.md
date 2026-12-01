@@ -31,3 +31,10 @@ The Edge Function uses a server-side service-role key and JWT verification. The 
 
 ## Privacy
 See [Privacy Notice](privacy.html). Research consent is optional. Avoid collecting names, contact details, or sensitive personal data in free-text fields.
+
+
+## Privacy and staff access
+
+- Reflection records are owner-only in the private dashboard.
+- Staff accounts cannot view participant reflection records or manage staff accounts.
+- Research export is restricted to completed reflections with explicit optional research consent and excludes participant identifiers and exact timestamps.
