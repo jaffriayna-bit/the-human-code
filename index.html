@@ -10,10 +10,10 @@
 <header class="top"><a class="brand" href="#"><span class="mark">HC</span><span>THE HUMAN CODE<small>by Ayna Jaffri</small></span></a><button id="lang" class="ghost" type="button">Roman Urdu</button><a id="adminOpen" class="ghost" href="#adminPanel">Owner Login</a></header>
 <main>
 <section id="intro" class="hero panel">
-<p class="eyebrow">BEHAVIOR • SELF-REFLECTION • AWARENESS</p>
-<h1>Understand patterns.<br><em>Discover perspectives.</em></h1>
+<p class="eyebrow" id="heroEyebrow">BEHAVIOR • SELF-REFLECTION • AWARENESS</p>
+<h1 id="heroTitle">Understand patterns.<br><em>Discover perspectives.</em></h1>
 <p id="introCopy">Explore how you respond to everyday situations through a short, private self-reflection experience.</p>
-<div class="chips"><span>10 questions</span><span>Free experience</span><span>About 3–5 minutes</span></div>
+<div class="chips" id="chips"><span>10 questions</span><span>Free experience</span><span>About 3–5 minutes</span></div>
 <p class="notice" id="disclaimer">This is a reflective, non-clinical self-assessment. It is not a diagnosis or a validated psychometric test.</p>
 <label class="consent"><input id="researchConsent" type="checkbox"> <span id="consentCopy">I agree that my de-identified responses may be used for research. Optional.</span></label>
 <button id="start" class="primary">Begin your reflection <span>→</span></button>
@@ -28,43 +28,43 @@
 <p id="quizError" class="error" role="alert"></p>
 </section>
 <section id="result" class="panel hidden">
-<p class="eyebrow">YOUR REFLECTION</p><h1 id="resultTitle">Your Behavioral Snapshot</h1>
+<p class="eyebrow" id="resultEyebrow">YOUR REFLECTION</p><h1 id="resultTitle">Your Behavioral Snapshot</h1>
 <p id="summary"></p><div id="dimensions" class="dimensions"></div>
-<h3>Reflection prompts</h3><ul id="prompts"></ul>
-<p class="notice">Your answers describe self-reported patterns in this moment. They are not a fixed personality label, clinical assessment, or scientific score.</p>
+<h3 id="resultPromptsTitle">Reflection prompts</h3><ul id="prompts"></ul>
+<p class="notice" id="resultNotice">Your answers describe self-reported patterns in this moment. They are not a fixed personality label, clinical assessment, or scientific score.</p>
 <button id="restart" class="primary">Start again ↻</button>
 </section>
 <section id="adminPanel" class="panel hidden" aria-live="polite">
-<p class="eyebrow">PRIVATE ACCESS</p><h2>THE HUMAN CODE — Admin</h2>
+<p class="eyebrow" id="adminEyebrow">PRIVATE ACCESS</p><h2 id="adminTitle">THE HUMAN CODE — Admin</h2>
 <form id="adminLogin">
-<label>Email<input id="adminEmail" type="email" autocomplete="username" required value="jaffriayna@gmail.com"></label>
-<label>Password<input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Enter your password"></label>
+<label><span id="adminEmailLabel">Email</span><input id="adminEmail" type="email" autocomplete="username" required value="jaffriayna@gmail.com"></label>
+<label><span id="adminPasswordLabel">Password</span><input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Enter your password"></label>
 <button id="adminSignIn" class="primary" type="button">Sign in securely</button>
 <p id="adminError" class="error" role="alert"></p>
 </form>
 <button id="forgotPassword" class="ghost" type="button">Forgot password / Set password</button>
 <div id="passwordTools" class="hidden">
 <form id="recoveryForm" class="hidden">
-<label>Account email<input id="recoveryEmail" type="email" required value="jaffriayna@gmail.com"></label>
-<button class="ghost" type="submit">Send reset email</button>
+<label><span id="recoveryEmailLabel">Account email</span><input id="recoveryEmail" type="email" required value="jaffriayna@gmail.com"></label>
+<button id="sendReset" class="ghost" type="submit">Send reset email</button>
 </form>
 <form id="setPasswordForm" class="hidden">
-<label>New password<input id="newPassword" type="password" minlength="8" autocomplete="new-password" required></label>
-<label>Confirm new password<input id="confirmNewPassword" type="password" minlength="8" autocomplete="new-password" required></label>
-<button class="primary" type="submit">Save new password</button>
+<label><span id="newPasswordLabel">New password</span><input id="newPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+<label><span id="confirmPasswordLabel">Confirm new password</span><input id="confirmNewPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+<button id="savePassword" class="primary" type="submit">Save new password</button>
 </form>
 <p id="passwordMessage" class="error" role="status"></p>
 </div>
 <div id="adminDashboard" class="hidden">
 <p id="adminWelcome"></p>
-<h3>Access overview</h3><p id="adminStats">Loading…</p>
+<h3 id="accessTitle">Access overview</h3><p id="adminStats">Loading…</p>
 <div id="staffTools" class="hidden admin-tools">
-<h3>Staff access</h3>
-<form id="staffInviteForm" class="inline-form"><label>Staff email<input id="staffEmail" type="email" required placeholder="colleague@example.com"></label><button class="primary" type="submit">Send invitation</button></form>
-<p id="staffMessage" class="notice" role="status"></p><div id="staffList" class="admin-list"></div><h3>Research data export</h3><p class="notice">Exports only completed reflections with optional research consent. Names, emails, session IDs and participant timestamps are excluded.</p><button id="exportResearch" class="ghost" type="button">Export consented research data</button><p id="exportMessage" class="notice" role="status"></p>
+<h3 id="staffAccessTitle">Staff access</h3>
+<form id="staffInviteForm" class="inline-form"><label><span id="staffEmailLabel">Staff email</span><input id="staffEmail" type="email" required placeholder="colleague@example.com"></label><button id="staffInviteButton" class="primary" type="submit">Send invitation</button></form>
+<p id="staffMessage" class="notice" role="status"></p><div id="staffList" class="admin-list"></div><h3 id="researchExportTitle">Research data export</h3><p class="notice" id="researchExportNote">Exports only completed reflections with optional research consent. Names, emails, session IDs and participant timestamps are excluded.</p><button id="exportResearch" class="ghost" type="button">Export consented research data</button><p id="exportMessage" class="notice" role="status"></p>
 </div>
-<h3>Reflection records</h3>
-<p class="notice">Private operational view. Records are anonymous session responses; staff cannot manage accounts.</p>
+<h3 id="recordsTitle">Reflection records</h3>
+<p class="notice" id="recordsNote">Private operational view. Records are anonymous session responses; staff cannot manage accounts.</p>
 <div class="admin-actions"><button id="refreshReports" class="ghost" type="button">Refresh records</button></div>
 <p id="reportsMessage" class="error" role="status"></p>
 <div id="reportsList" class="admin-list"></div>
