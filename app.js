@@ -179,6 +179,44 @@ async function loadAdminDashboard(){
   $("reportsMessage").textContent=data.role==="staff"?(data.message||ta("staffLimited")):(data.reports.length?ta("latest")+" "+data.reports.length+" "+ta("recordsSuffix"):ta("none"));
  }catch(err){$("reportsMessage").textContent=err.message||"Could not load records.";}
 }
+const romanDimensionLabels={boundaries:"Personal boundaries",adaptability:"Tabdeeli se deal karna", "coping style":"Emotional coping", "social style":"Social interaction", "conflict style":"Ikhtilaf ka response", "decision style":"Decision lena", "reflection style":"Tajurbe par ghour", "feedback response":"Feedback ka response", "uncertainty response":"Ghair yaqeeniyat ka response", "interpersonal expectations":"Rishton mein expectations"};
+const romanAnswerMap={
+"I offer an alternative that feels manageable.":"Main manageable alternative offer karta/karti hoon.",
+"I hesitate and find it difficult to say no.":"Mujhe hichkichahat hoti hai aur no kehna mushkil lagta hai.",
+"I try hard to restore the original plan.":"Main original plan wapas lane ki koshish karta/karti hoon.",
+"I adjust quickly and look for another route.":"Main jaldi adjust karke doosra raasta dekhta/dekhti hoon.",
+"Keep busy until the feeling becomes manageable.":"Feeling manageable hone tak khud ko busy rakhta/rakhti hoon.",
+"Take space and process it alone.":"Akele space le kar apni feelings process karta/karti hoon.",
+"Pause and try to identify what I am feeling.":"Ruk kar samajhne ki koshish karta/karti hoon ke main kya feel kar raha/rahi hoon.",
+"I focus on making sure everyone feels included.":"Main koshish karta/karti hoon ke sab included feel karein.",
+"I contribute when the topic interests me.":"Topic mein interest ho to contribute karta/karti hoon.",
+"Having time to calm down before talking.":"Baat karne se pehle calm hone ka waqt.",
+"Feeling that my perspective was genuinely heard.":"Yeh ehsaas ke mera perspective waqai suna gaya.",
+"Advice and perspectives from people I trust.":"Un logon ki advice aur perspectives jin par main trust karta/karti hoon.",
+"A mix of these, depending on the situation.":"Situation ke mutabiq in sab ka mix.",
+"My intuition and first impression.":"Meri intuition aur pehla impression.",
+"How to move forward without dwelling on it.":"Is mein atke baghair aage kaise barhna hai.",
+"What other people may have been thinking.":"Doosre log kya soch rahe honge.",
+"I become defensive or want to withdraw.":"Main defensive ho jata/jati hoon ya distance leta/leti hoon.",
+"I consider whether the feedback is useful.":"Main sochta/sochti hoon ke feedback useful hai ya nahi.",
+"Waiting until I feel more certain.":"Jab tak zyada certainty feel na ho, wait karta/karti hoon.",
+"Match their distance until communication is clearer.":"Communication clear hone tak unka distance match karta/karti hoon."
+};
+const romanQuestionMap=[
+"Jab plans achanak change hon, aap ka pehla response kya hota hai?",
+"Important decision lete waqt aap sab se zyada kis cheez par rely karte hain?",
+"Jab koi unexpected criticism de, aam tor par kya hota hai?",
+"Jab aap emotionally overwhelmed hon, sab se pehle kya karte hain?",
+"Group conversation mein aap ko kaunsa role natural lagta hai?",
+"Jab close person kam response de, aap kya karte hain?",
+"Unfamiliar challenge mein aage barhne ke liye kya help karta hai?",
+"Jab koi aap se capacity se zyada maange, aap kaise respond karte hain?",
+"Disagreement ke baad aap ke liye sab se important kya hota hai?",
+"Difficult experience ko yaad karte hue aap kis cheez par focus karte hain?"
+];
+function localizedQuestion(text,index){return lang==="ur"?(romanQuestionMap[index]||text):text}
+function localizedAnswer(text){return lang==="ur"?(romanAnswerMap[text]||text):text}
+function localizedDimension(text){return lang==="ur"?(romanDimensionLabels[text]||text.replaceAll("_"," ")):text.replaceAll("_"," ")}
 function renderReports(reports){
  const root=$("reportsList");root.replaceChildren();
  reports.forEach((report)=>{
@@ -189,12 +227,12 @@ function renderReports(reports){
   const meta=el("p","record-meta",ta("language")+": "+(report.language||"en")+" · "+ta("consent")+": "+(report.consented_to_research?ta("yes"):ta("no")));
   card.append(meta);
   if(report.result){
-   card.append(el("h4","",report.result.profile_label||ta("snapshot")));
-   card.append(el("p","",report.result.summary||""));
+   card.append(el("h4","",ta("snapshot")));
+   card.append(el("p","",lang==="ur"?"Aap ke jawab is waqt ke self-reported response patterns ko reflect karte hain. Yeh fixed personality traits ya scientific score nahi hain.":(report.result.summary||"")));
    const dimensions=el("div","report-dimensions");
    Object.entries(report.result.dimension_scores||{}).forEach(([key,value])=>{
     const item=el("div","report-dimension");
-    item.append(el("strong","",key.replaceAll("_"," ")),el("span","",value?.response||""));
+    item.append(el("strong","",localizedDimension(key)),el("span","",localizedAnswer(value?.response||"")));
     dimensions.append(item);
    });
    card.append(dimensions);
@@ -203,9 +241,9 @@ function renderReports(reports){
     const list=el("ol","submitted-answers");
     report.answers.forEach(a=>{
      const q=a.assessment_questions||{};
-     const questionText=a.question_prompt||q.prompt||("Question "+(a.question_order||list.children.length+1));
+     const answerIndex=(a.question_order||list.children.length+1)-1;\n     const questionText=localizedQuestion(a.question_prompt||q.prompt||("Question "+(answerIndex+1)),answerIndex);
      const answerText=a.answer_text||(typeof a.answer==="string"?a.answer:(a.answer?.value||""));
-     list.append(el("li","",questionText+": "+(answerText||"Answer unavailable")));
+     list.append(el("li","",questionText+": "+(localizedAnswer(answerText)||"Answer unavailable")));
     });
     card.append(list);
    }
@@ -218,8 +256,8 @@ function renderResearchInsights(reports){
  const eligible=reports.filter(r=>r.status==="completed"&&r.consented_to_research===true);
  const totals=new Map();
  eligible.forEach(report=>(report.answers||[]).forEach((answer,i)=>{
-  const question=answer.question_prompt||answer.assessment_questions?.prompt||("Question "+(answer.question_order||i+1));
-  const response=answer.answer_text||(typeof answer.answer==="string"?answer.answer:(answer.answer?.value||""));
+  const question=localizedQuestion(answer.question_prompt||answer.assessment_questions?.prompt||("Question "+(answer.question_order||i+1)),(answer.question_order||i+1)-1);
+  const response=localizedAnswer(answer.answer_text||(typeof answer.answer==="string"?answer.answer:(answer.answer?.value||"")));
   if(!response)return;
   if(!totals.has(question))totals.set(question,new Map());
   const counts=totals.get(question);counts.set(response,(counts.get(response)||0)+1);
