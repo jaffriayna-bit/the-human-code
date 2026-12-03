@@ -179,7 +179,7 @@ async function loadAdminDashboard(){
   $("reportsMessage").textContent=data.role==="staff"?(data.message||ta("staffLimited")):(data.reports.length?ta("latest")+" "+data.reports.length+" "+ta("recordsSuffix"):ta("none"));
  }catch(err){$("reportsMessage").textContent=err.message||"Could not load records.";}
 }
-const romanDimensionLabels={boundaries:"Personal boundaries",adaptability:"Tabdeeli se deal karna", "coping style":"Emotional coping", "social style":"Social interaction", "conflict style":"Ikhtilaf ka response", "decision style":"Decision lena", "reflection style":"Tajurbe par ghour", "feedback response":"Feedback ka response", "uncertainty response":"Ghair yaqeeniyat ka response", "interpersonal expectations":"Rishton mein expectations"};
+const romanDimensionLabels={boundaries:"Hudood muqarrar karna",adaptability:"Tabdeeli ke mutabiq dhalna", "coping style":"Jazbaat se deal karna", "social style":"Logon ke saath rawayya", "conflict style":"Ikhtilaf ka response", "decision style":"Faisla karne ka andaaz", "reflection style":"Tajurbe par ghour", "feedback response":"Feedback par response", "uncertainty response":"Ghair yaqeeniyat se deal karna", "interpersonal expectations":"Rishton se umeedein"};
 const romanAnswerMap={
 "I offer an alternative that feels manageable.":"Main manageable alternative offer karta/karti hoon.",
 "I hesitate and find it difficult to say no.":"Mujhe hichkichahat hoti hai aur no kehna mushkil lagta hai.",
@@ -245,8 +245,8 @@ const romanQuestionMap=[
 "Disagreement ke baad aap ke liye sab se important kya hota hai?",
 "Difficult experience ko yaad karte hue aap kis cheez par focus karte hain?"
 ];
-function localizedQuestion(text,index){return lang==="ur"?(romanQuestionMap[index]||text):text}
-function localizedAnswer(text){return lang==="ur"?(romanAnswerMap[text]||text):text}
+function localizedQuestion(text,index){if(lang!=="ur")return text;return romanQuestionMap[index]||text;}
+function localizedAnswer(text){if(lang!=="ur"||!text)return text;const key=String(text).trim();if(romanAnswerMap[key])return romanAnswerMap[key];const normalized=key.toLowerCase();const match=Object.keys(romanAnswerMap).find(k=>k.toLowerCase()===normalized);return match?romanAnswerMap[match]:key;}
 function localizedDimension(text){return lang==="ur"?(romanDimensionLabels[text]||text.replaceAll("_"," ")):text.replaceAll("_"," ")}
 function renderReports(reports){
  const root=$("reportsList");root.replaceChildren();
