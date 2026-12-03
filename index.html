@@ -72,5 +72,36 @@
 </section>
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261203i"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261203j"></script>
+<script>
+(function(){
+ const button=document.getElementById("adminSignIn");
+ const form=document.getElementById("adminLogin");
+ if(!button||!form)return;
+ button.addEventListener("click",async function(event){
+  event.preventDefault();
+  const errorBox=document.getElementById("adminError");
+  const email=document.getElementById("adminEmail").value.trim();
+  const password=document.getElementById("adminPassword").value;
+  if(!email||!password){errorBox.textContent="Please enter your email and password.";return;}
+  if(!window.supabase||!window.supabase.createClient){errorBox.textContent="Secure login could not load. Please check your internet and refresh.";return;}
+  button.disabled=true;button.textContent="Signing in…";errorBox.textContent="Connecting securely…";
+  try{
+   const client=window.supabase.createClient("https://ebygvxayxgugnbplqbnt.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds");
+   const result=await client.auth.signInWithPassword({email,password});
+   if(result.error)throw result.error;
+   const roleResult=await client.from("user_roles").select("role,is_active").eq("user_id",result.data.user.id).maybeSingle();
+   if(roleResult.error)throw roleResult.error;
+   if(!roleResult.data||!["owner","staff"].includes(roleResult.data.role)||!roleResult.data.is_active)throw new Error("This account does not have active dashboard access.");
+   form.classList.add("hidden");
+   document.getElementById("adminDashboard").classList.remove("hidden");
+   document.getElementById("adminWelcome").textContent="Signed in as "+result.data.user.email+" · "+(roleResult.data.role==="owner"?"Owner":"Staff");
+   document.getElementById("staffTools").classList.toggle("hidden",roleResult.data.role!=="owner");
+   errorBox.textContent="";
+   if(typeof loadAdminDashboard==="function")await loadAdminDashboard();
+  }catch(error){errorBox.textContent=error.message||"Sign-in failed. Please try again.";}
+  finally{button.disabled=false;button.textContent="Sign in securely";}
+ });
+})();
+</script>
 </body></html>
