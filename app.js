@@ -49,6 +49,13 @@ en:{intro:"Explore how you respond to everyday situations through a short, priva
 ur:{intro:"Rozmarra situations mein aap ka response samajhne ke liye ek short aur private self-reflection experience.",begin:"Reflection shuru karein",next:"Aage barhein →",back:"← Wapas",finish:"Reflection complete karein",required:"Aage barhne ke liye ek jawab select karein.",saving:"Aap ka jawab save ho raha hai…",failed:"Kuch masla hua. Dobara koshish karein.",consent:"Main razamand hoon ke meri pehchan ke baghair responses research mein use ho sakte hain. Yeh optional hai.",notice:"Yeh sirf self-reflection hai, diagnosis ya validated psychological test nahi.",prompts:["Kaunsa response aap ko sab se natural laga, aur kyun?","Kya kisi situation ya person ke mutabiq aap ka jawab badalta hai?","Kaunsi chhoti behavior ko aap zyada consciously observe karna chahenge?"]}
 };
 
+
+const adminCopy = {
+ en:{private:"PRIVATE ACCESS",adminTitle:"THE HUMAN CODE — Admin",email:"Email",password:"Password",passwordPlaceholder:"Enter your password",signIn:"Sign in securely",forgot:"Forgot password / Set password",accountEmail:"Account email",sendReset:"Send reset email",newPassword:"New password",confirmPassword:"Confirm new password",savePassword:"Save new password",access:"Access overview",loading:"Loading…",staffAccess:"Staff access",staffPlaceholder:"colleague@example.com",sendInvite:"Send invitation",researchExport:"Research data export",exportNote:"Exports only completed reflections with optional research consent. Names, emails, session IDs and participant timestamps are excluded.",exportButton:"Export consented research data",records:"Reflection records",privateView:"Private operational view. Records are anonymous session responses; staff cannot manage accounts.",refresh:"Refresh records",signOut:"Sign out",total:"Total records",completed:"Completed",consent:"Optional research consent",language:"Language",yes:"Yes",no:"No",submitted:ta("submitted"),snapshot:"Behavioral Snapshot",inProgress:"In progress",notCompleted:ta("notCompleted"),noStaff:ta("noStaff"),active:"Active access",paused:"Access paused",pause:"Pause access",reactivate:"Reactivate",latest:"Showing the latest",recordsSuffix:"records.",none:"No reflection records yet.",loadingRecords:"Loading private records…",staffLimited:"Staff access is limited. Reflection records are owner-only.",staff:"Staff",owner:"Owner",resetSent:"Reset email sent. Check your inbox.",inviteSent:"Invitation sent to",inviteReady:"Staff role is ready when they accept and sign in.",exportReady:"Export ready:",exportSuffix:"completed, consented records. No names, emails, session IDs or participant timestamps are included.",signing:"Signing in…",connecting:"Connecting securely…",checking:"Checking owner permissions…"},
+ ur:{private:"PRIVATE ACCESS",adminTitle:"THE HUMAN CODE — Admin",email:"Email",password:"Password",passwordPlaceholder:"Password enter karein",signIn:"Secure sign in",forgot:"Password bhool gaye? / Set password",accountEmail:"Account email",sendReset:"Reset email bhejein",newPassword:"Naya password",confirmPassword:"Naye password ki tasdeeq",savePassword:"Naya password save karein",access:"Access ki tafseel",loading:"Load ho raha hai…",staffAccess:"Staff access",staffPlaceholder:"colleague@example.com",sendInvite:"Invitation bhejein",researchExport:"Research data export",exportNote:"Sirf completed reflections export honge jin mein optional research consent diya gaya ho. Names, emails, session IDs aur participant timestamps shamil nahi honge.",exportButton:"Consented research data export karein",records:"Reflection records",privateView:"Private dashboard view. Records anonymous session responses hain; staff accounts manage nahi kar sakta.",refresh:"Records refresh karein",signOut:"Sign out",total:"Total records",completed:"Completed",consent:"Optional research consent",language:"Language",yes:"Haan",no:"Nahi",submitted:"Diye gaye jawab",snapshot:"Behavioral Snapshot",inProgress:"Abhi jari hai",notCompleted:"Yeh reflection abhi complete nahi hui.",noStaff:"Abhi koi staff account nahi.",active:"Access active hai",paused:"Access pause hai",pause:"Access pause karein",reactivate:"Access dobara active karein",latest:"Latest",recordsSuffix:"records show ho rahe hain.",none:"Abhi koi reflection record nahi.",loadingRecords:"Private records load ho rahe hain…",staffLimited:"Staff ka access limited hai. Reflection records sirf owner dekh sakta hai.",staff:"Staff",owner:"Owner",resetSent:"Reset email bhej di gayi hai. Inbox check karein.",inviteSent:"Invitation bhej di gayi:",inviteReady:"Accept karke sign in karne par staff access active ho jayega.",exportReady:"Export ready:",exportSuffix:"completed, consented records. Names, emails, session IDs aur participant timestamps shamil nahi hain.",signing:"Sign in ho raha hai…",connecting:"Secure connection ban raha hai…",checking:"Owner permissions check ho rahi hain…"}
+};
+function ta(key){return adminCopy[lang][key]||adminCopy.en[key]}
+
 const adminPanel = $("adminPanel");
 const passwordTools = $("passwordTools");
 const recoveryForm = $("recoveryForm");
@@ -65,7 +72,7 @@ if (authClient) {
     if (event === "PASSWORD_RECOVERY" ||
         ((event === "SIGNED_IN" || event === "INITIAL_SESSION") &&
          (authType === "invite" || authType === "recovery"))) {
-      showSetPassword("Invitation/reset link verified. Ab apna naya password set karein.");
+      showSetPassword(lang==="ur"?"Invitation/reset link verify ho gaya. Ab naya password set karein.":"Invitation/reset link verified. Set your new password.");
     }
   });
 }
@@ -77,14 +84,14 @@ $("forgotPassword").addEventListener("click", () => {
 });
 recoveryForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  $("passwordMessage").textContent = "Sending password reset email…";
+  $("passwordMessage").textContent = lang==="ur"?"Password reset email bheji ja rahi hai…":"Sending password reset email…";
   try {
     const email = $("recoveryEmail").value.trim();
     const { error } = await authClient.auth.resetPasswordForEmail(email, {
       redirectTo: "https://jaffriayna-bit.github.io/the-human-code/"
     });
     if (error) throw error;
-    $("passwordMessage").textContent = "Reset email sent. Inbox check karein.";
+    $("passwordMessage").textContent = ta("resetSent");
   } catch (err) {
     $("passwordMessage").textContent = err.message || "Could not send reset email.";
   }
@@ -93,18 +100,18 @@ setPasswordForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const password = $("newPassword").value;
   if (password.length < 8) {
-    $("passwordMessage").textContent = "Password kam az kam 8 characters ka hona chahiye.";
+    $("passwordMessage").textContent = lang==="ur"?"Password kam az kam 8 characters ka hona chahiye.":"Password must be at least 8 characters.";
     return;
   }
   if (password !== $("confirmNewPassword").value) {
-    $("passwordMessage").textContent = "Dono passwords match nahi karte.";
+    $("passwordMessage").textContent = lang==="ur"?"Dono passwords match nahi karte.":"The passwords do not match.";
     return;
   }
-  $("passwordMessage").textContent = "Saving new password…";
+  $("passwordMessage").textContent = lang==="ur"?"Naya password save ho raha hai…":"Saving new password…";
   try {
     const { error } = await authClient.auth.updateUser({ password });
     if (error) throw error;
-    $("passwordMessage").textContent = "Password updated. Ab Owner Login mein sign in kar sakti hain.";
+    $("passwordMessage").textContent = lang==="ur"?"Password update ho gaya. Ab Owner Login mein sign in karein.":"Password updated. You can now sign in.";
     $("adminPassword").value = "";
     setPasswordForm.classList.add("hidden");
   } catch (err) {
@@ -118,20 +125,20 @@ async function signInOwner(){
  const errorBox=$("adminError");
  const email=$("adminEmail").value.trim();
  const password=$("adminPassword").value;
- if(!email || !password){errorBox.textContent="Please enter your email and password.";return;}
- if(!authClient){errorBox.textContent="Secure login library did not load. Please refresh and try again.";return;}
+ if(!email || !password){errorBox.textContent=lang==="ur"?"Email aur password enter karein.":"Please enter your email and password.";return;}
+ if(!authClient){errorBox.textContent=lang==="ur"?"Secure login load nahi hua. Page refresh karke dobara try karein.":"Secure login library did not load. Please refresh and try again.";return;}
  button.disabled=true;
- button.textContent="Signing in…";
- errorBox.textContent="Connecting securely…";
+ button.textContent=ta("signing");
+ errorBox.textContent=ta("connecting");
  try {
   const {data,error}=await authClient.auth.signInWithPassword({email,password});
   if(error) throw error;
-  errorBox.textContent="Checking owner permissions…";
+  errorBox.textContent=ta("checking");
   const {data:role,error:roleError}=await authClient.from("user_roles").select("role,is_active").eq("user_id",data.user.id).maybeSingle();
   if(roleError) throw roleError;
   if(!role || !["owner","staff"].includes(role.role) || !role.is_active){await authClient.auth.signOut();throw new Error("This account does not have active dashboard access.");}
   $("adminLogin").classList.add("hidden"); $("adminDashboard").classList.remove("hidden");
-  $("adminWelcome").textContent="Signed in as "+data.user.email+" · "+(role.role==="owner"?"Owner":"Staff");
+  $("adminWelcome").textContent="Signed in as "+data.user.email+" · "+(role.role==="owner"?ta("owner"):ta("staff"));
   $("staffTools").classList.toggle("hidden",role.role!=="owner");
   errorBox.textContent="";
   await loadAdminDashboard();
@@ -160,16 +167,16 @@ function el(tag,cls,textValue){
  return node;
 }
 async function loadAdminDashboard(){
- $("reportsMessage").textContent="Loading private records…";
+ $("reportsMessage").textContent=ta("loadingRecords");
  $("reportsList").replaceChildren();
  try{
   const data=await adminApi({action:"admin_list"});
   const completed=data.reports.filter(r=>r.status==="completed").length;
   const consented=data.reports.filter(r=>r.consented_to_research===true).length;
-  $("adminStats").textContent="Total records: "+data.reports.length+" · Completed: "+completed+" · Optional research consent: "+consented;
+  $("adminStats").textContent=ta("total")+": "+data.reports.length+" · "+ta("completed")+": "+completed+" · "+ta("consent")+": "+consented;
   renderReports(data.reports);
   if(data.role==="owner") renderStaff(data.staff||[]);
-  $("reportsMessage").textContent=data.role==="staff"?(data.message||"Staff access is limited. Reflection records are owner-only."):(data.reports.length?"Showing the latest "+data.reports.length+" records.":"No reflection records yet.");
+  $("reportsMessage").textContent=data.role==="staff"?(data.message||ta("staffLimited")):(data.reports.length?ta("latest")+" "+data.reports.length+" "+ta("recordsSuffix"):ta("none"));
  }catch(err){$("reportsMessage").textContent=err.message||"Could not load records.";}
 }
 function renderReports(reports){
@@ -177,12 +184,12 @@ function renderReports(reports){
  reports.forEach((report)=>{
   const card=el("article","admin-record");
   const head=el("div","record-head");
-  head.append(el("strong","",report.status==="completed"?"Completed reflection":"In progress"),el("span","",new Date(report.started_at).toLocaleString()));
+  head.append(el("strong","",report.status==="completed"?(lang==="ur"?"Completed reflection":"Completed reflection"):ta("inProgress")),el("span","",new Date(report.started_at).toLocaleString()));
   card.append(head);
-  const meta=el("p","record-meta","Language: "+(report.language||"en")+" · Research consent: "+(report.consented_to_research?"Yes":"No"));
+  const meta=el("p","record-meta",ta("language")+": "+(report.language||"en")+" · "+ta("consent")+": "+(report.consented_to_research?ta("yes"):ta("no")));
   card.append(meta);
   if(report.result){
-   card.append(el("h4","",report.result.profile_label||"Behavioral Snapshot"));
+   card.append(el("h4","",report.result.profile_label||ta("snapshot")));
    card.append(el("p","",report.result.summary||""));
    const dimensions=el("div","report-dimensions");
    Object.entries(report.result.dimension_scores||{}).forEach(([key,value])=>{
@@ -212,8 +219,8 @@ function renderStaff(staff){
  staff.forEach(person=>{
   const row=el("div","staff-row");
   const info=el("div","");
-  info.append(el("strong","",person.email),el("span","record-meta",person.is_active?"Active access":"Access paused"));
-  const toggle=el("button","ghost",person.is_active?"Pause access":"Reactivate");
+  info.append(el("strong","",person.email),el("span","record-meta",person.is_active?ta("active"):ta("paused")));
+  const toggle=el("button","ghost",person.is_active?ta("pause"):ta("reactivate"));
   toggle.type="button";
   toggle.addEventListener("click",async()=>{
    toggle.disabled=true;
@@ -227,23 +234,23 @@ $("refreshReports").addEventListener("click",loadAdminDashboard);
 
 $("exportResearch").addEventListener("click",async()=>{
  const button=$("exportResearch"),message=$("exportMessage");
- button.disabled=true;message.textContent="Preparing consented, de-identified research export…";
+ button.disabled=true;message.textContent=lang==="ur"?"Consented aur de-identified research data tayyar ho raha hai…":"Preparing consented, de-identified research export…";
  try{
   const data=await adminApi({action:"admin_export_research"});
   const file=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(file),link=document.createElement("a");
   link.href=url;link.download="human-code-consented-research-"+new Date().toISOString().slice(0,10)+".json";
   document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
-  message.textContent="Export ready: "+data.count+" completed, consented records. No names, emails, session IDs or participant timestamps are included.";
+  message.textContent=ta("exportReady")+" "+data.count+" "+ta("exportSuffix");
  }catch(err){message.textContent=err.message||"Research export could not be prepared.";}
  finally{button.disabled=false;}
 });
 
 $("staffInviteForm").addEventListener("submit",async(e)=>{
  e.preventDefault();const email=$("staffEmail").value.trim();
- $("staffMessage").textContent="Sending secure invitation…";
+ $("staffMessage").textContent=lang==="ur"?"Secure invitation bheji ja rahi hai…":"Sending secure invitation…";
  const button=$("staffInviteForm").querySelector("button");button.disabled=true;
- try{await adminApi({action:"admin_invite_staff",email});$("staffEmail").value="";$("staffMessage").textContent="Invitation sent to "+email+". Staff role is ready when they accept and sign in.";await loadAdminDashboard();}
+ try{await adminApi({action:"admin_invite_staff",email});$("staffEmail").value="";$("staffMessage").textContent=ta("inviteSent")+" "+email+". "+ta("inviteReady");await loadAdminDashboard();}
  catch(err){$("staffMessage").textContent=err.message||"Invitation could not be sent.";}
  finally{button.disabled=false;}
 });
@@ -253,7 +260,29 @@ $("adminLogout").addEventListener("click",async()=>{await authClient.auth.signOu
 function tr(key){return copy[lang][key]||copy.en[key]}
 async function api(payload){const response=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds","Authorization":"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||tr("failed"));return data}
 function show(id){["intro","quiz","result"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
-function setLanguage(){ $("lang").textContent=lang==="en"?"Roman Urdu":"English";$("introCopy").textContent=tr("intro");$("consentCopy").textContent=tr("consent");$("disclaimer").textContent=tr("notice");$("start").innerHTML=tr("begin")+" <span>→</span>";if(! $("quiz").classList.contains("hidden"))renderQuestion()}
+function setLanguage(){
+ $("lang").textContent=lang==="en"?"Roman Urdu":"English";
+ document.documentElement.lang=lang==="en"?"en":"ur";
+ $("introCopy").textContent=tr("intro");$("consentCopy").textContent=tr("consent");$("disclaimer").textContent=tr("notice");
+ $("heroEyebrow").textContent=lang==="en"?"BEHAVIOR • SELF-REFLECTION • AWARENESS":"BEHAVIOR • KHUD AAGAHI • SELF-REFLECTION";
+ $("heroTitle").innerHTML=lang==="en"?"Understand patterns.<br><em>Discover perspectives.</em>":"Apne patterns samjhein.<br><em>Naye perspectives dekhein.</em>";
+ $("chips").innerHTML=lang==="en"?"<span>10 questions</span><span>Free experience</span><span>About 3–5 minutes</span>":"<span>10 sawal</span><span>Free experience</span><span>Takreeban 3–5 minutes</span>";
+ $("start").innerHTML=tr("begin")+" <span>→</span>";
+ $("resultEyebrow").textContent=lang==="en"?"YOUR REFLECTION":"AAP KI REFLECTION";
+ $("resultPromptsTitle").textContent=lang==="en"?"Reflection prompts":"Sochne ke liye sawalat";
+ $("resultNotice").textContent=lang==="en"?"Your answers describe self-reported patterns in this moment. They are not a fixed personality label, clinical assessment, or scientific score.":"Aap ke jawab is waqt ke self-reported patterns dikhate hain. Yeh koi fixed personality label, clinical assessment ya scientific score nahi.";
+ $("restart").textContent=lang==="en"?"Start again ↻":"Dobara shuru karein ↻";
+ $("adminEyebrow").textContent=ta("private");$("adminTitle").textContent=ta("adminTitle");
+ $("adminEmailLabel").textContent=ta("email");$("adminPasswordLabel").textContent=ta("password");$("adminPassword").placeholder=ta("passwordPlaceholder");
+ $("adminSignIn").textContent=ta("signIn");$("forgotPassword").textContent=ta("forgot");
+ $("recoveryEmailLabel").textContent=ta("accountEmail");$("sendReset").textContent=ta("sendReset");
+ $("newPasswordLabel").textContent=ta("newPassword");$("confirmPasswordLabel").textContent=ta("confirmPassword");$("savePassword").textContent=ta("savePassword");
+ $("accessTitle").textContent=ta("access");$("staffAccessTitle").textContent=ta("staffAccess");$("staffEmailLabel").textContent=ta("email");$("staffInviteButton").textContent=ta("sendInvite");
+ $("researchExportTitle").textContent=ta("researchExport");$("researchExportNote").textContent=ta("exportNote");$("exportResearch").textContent=ta("exportButton");
+ $("recordsTitle").textContent=ta("records");$("recordsNote").textContent=ta("privateView");$("refreshReports").textContent=ta("refresh");$("adminLogout").textContent=ta("signOut");
+ if(!$("quiz").classList.contains("hidden"))renderQuestion();
+ if(!$("adminDashboard").classList.contains("hidden"))loadAdminDashboard();
+}
 function renderQuestion(){
  const q=questions[index], n=index+1;
  $("counter").textContent=(lang==="en"?"QUESTION ":"SAWAL ")+n+(lang==="en"?" OF ":" / ")+questions.length;
