@@ -271,7 +271,8 @@ function renderReports(reports){
     const list=el("ol","submitted-answers");
     report.answers.forEach(a=>{
      const q=a.assessment_questions||{};
-     const answerIndex=(a.question_order||list.children.length+1)-1;\n     const questionText=localizedQuestion(a.question_prompt||q.prompt||("Question "+(answerIndex+1)),answerIndex);
+     const answerIndex=(a.question_order||list.children.length+1)-1;
+     const questionText=localizedQuestion(a.question_prompt||q.prompt||("Question "+(answerIndex+1)),answerIndex);
      const answerText=a.answer_text||(typeof a.answer==="string"?a.answer:(a.answer?.value||""));
      list.append(el("li","",questionText+": "+(localizedAnswer(answerText)||"Answer unavailable")));
     });
