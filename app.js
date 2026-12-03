@@ -192,17 +192,15 @@ function renderReports(reports){
    });
    card.append(dimensions);
    if(report.answers?.length){
-    const details=el("details","");
-    details.open=true;
-    details.append(el("summary","","View submitted answers"));
-    const list=el("ol","");
+    card.append(el("h4","","Submitted answers"));
+    const list=el("ol","submitted-answers");
     report.answers.forEach(a=>{
      const q=a.assessment_questions||{};
      const questionText=a.question_prompt||q.prompt||("Question "+(a.question_order||list.children.length+1));
      const answerText=a.answer_text||(typeof a.answer==="string"?a.answer:(a.answer?.value||""));
      list.append(el("li","",questionText+": "+(answerText||"Answer unavailable")));
     });
-    details.append(list);card.append(details);
+    card.append(list);
    }
   }else card.append(el("p","record-meta","This reflection has not been completed."));
   root.append(card);
