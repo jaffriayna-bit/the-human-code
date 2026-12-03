@@ -202,6 +202,37 @@ const romanAnswerMap={
 "Waiting until I feel more certain.":"Jab tak zyada certainty feel na ho, wait karta/karti hoon.",
 "Match their distance until communication is clearer.":"Communication clear hone tak unka distance match karta/karti hoon."
 };
+Object.assign(romanAnswerMap,{
+"Main jaldi adjust karke doosra raasta dekhta/dekhti hoon.":"Main jaldi adjust karke doosra raasta dekhta/dekhti hoon.",
+"Pehle unsettled feel hota hai, phir adapt karta/karti hoon.":"Pehle bechaini feel hoti hai, phir adapt karta/karti hoon.",
+"Mujhe change samajhne ke liye waqt chahiye.":"Mujhe tabdeeli samajhne ke liye waqt chahiye.",
+"Main original plan wapas lane ki koshish karta/karti hoon.":"Main original plan wapas lane ki koshish karta/karti hoon.",
+"Facts aur careful comparison.":"Facts aur ehtiyaat se comparison.",
+"Apni intuition aur first impression.":"Apni intuition aur pehla impression.",
+"Trusted logon ki advice.":"Bharosemand logon ki advice.",
+"Situation ke mutabiq in sab ka mix.":"Situation ke mutabiq in sab ka mix.",
+"Feedback useful hai ya nahi, sochta/sochti hoon.":"Main dekhta/dekhti hoon ke feedback useful hai ya nahi.",
+"Affect hota/hoti hoon magar aksar chup rehta/rehti hoon.":"Mujhe asar hota hai, magar aksar khamosh rehta/rehti hoon.",
+"Samajhne ke liye questions poochta/poochti hoon.":"Samajhne ke liye sawal poochta/poochti hoon.",
+"Defensive ho jata/jati hoon ya distance leta/leti hoon.":"Main defensive ho jata/jati hoon ya distance leta/leti hoon.",
+"Kisi trusted person se baat karta/karti hoon.":"Kisi bharosemand shakhs se baat karta/karti hoon.",
+"Naturally conversation guide karta/karti hoon.":"Main naturally conversation guide karta/karti hoon.",
+"Pehle observe aur listen karta/karti hoon.":"Pehle observe aur listen karta/karti hoon.",
+"Space de kar context ka wait karta/karti hoon.":"Space de kar situation clear hone ka wait karta/karti hoon.",
+"Direct check-in karta/karti hoon.":"Main directly haal poochta/poochti hoon.",
+"Sochta/sochti hoon ke shayad kuch change hua.":"Main sochta/sochti hoon ke shayad kuch badla hai.",
+"Research aur step-by-step plan.":"Research aur step-by-step plan.",
+"Chhota step le kar seekhna.":"Chhota step le kar seekhna.",
+"Kisi ki guidance ya reassurance.":"Kisi ki guidance ya tasalli.",
+"Jab tak certainty na ho, wait.":"Jab tak yaqeen na ho, wait.",
+"Apni limits clearly explain karta/karti hoon.":"Apni limits clearly explain karta/karti hoon.",
+"Inconvenient ho tab bhi agree kar leta/leti hoon.":"Mushkil ho tab bhi agree kar leta/leti hoon.",
+"No kehna mushkil lagta hai.":"No kehna mushkil lagta hai.",
+"Ek doosre ka perspective samajhna.":"Ek doosre ka perspective samajhna.",
+"Issue jaldi resolve karna.":"Masla jaldi resolve karna.",
+"Is experience ne mujhe kaise affect kiya.":"Is experience ka mujh par kya asar hua.",
+"Jo seekha aur next time kya different karoon.":"Kya seekha aur agli baar kya different karoon."
+});
 const romanQuestionMap=[
 "Jab plans achanak change hon, aap ka pehla response kya hota hai?",
 "Important decision lete waqt aap sab se zyada kis cheez par rely karte hain?",
