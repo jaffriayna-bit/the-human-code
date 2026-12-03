@@ -149,6 +149,7 @@ async function signInOwner(){
   button.textContent="Sign in securely";
  }
 }
+$("adminSignIn").addEventListener("click",(e)=>{e.preventDefault();signInOwner();});
 $("adminLogin").addEventListener("submit",(e)=>{e.preventDefault();signInOwner();});
 
 async function adminApi(payload){
