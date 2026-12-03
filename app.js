@@ -193,6 +193,7 @@ function renderReports(reports){
    card.append(dimensions);
    if(report.answers?.length){
     const details=el("details","");
+    details.open=true;
     details.append(el("summary","","View submitted answers"));
     const list=el("ol","");
     report.answers.forEach(a=>{
