@@ -34,6 +34,32 @@
 <p class="notice" id="resultNotice">Your answers describe self-reported patterns in this moment. They are not a fixed personality label, clinical assessment, or scientific score.</p>
 <button id="restart" class="primary">Start again ↻</button>
 </section>
+
+<section id="talking" class="panel">
+<p class="eyebrow">TALKING WITH AYNA</p>
+<h2>Conversation Guidance</h2>
+<p>Submit your question for review. If approved, payment details will be shared. Your private 20-minute session becomes available only after payment is verified.</p>
+<form id="questionForm">
+<label for="questionText">Your question</label>
+<textarea id="questionText" minlength="10" maxlength="3000" rows="4" required placeholder="Write your question here…"></textarea>
+<label for="sessionMode">Preferred session format</label>
+<select id="sessionMode">
+<option value="audio_call">Voice Call (audio only — no video)</option>
+<option value="voice_messages">Voice Messages (WhatsApp-style)</option>
+</select>
+<p class="notice">Voice Call means audio only. Video calling is not available in this version.</p>
+<button id="submitQuestion" class="primary" type="submit">Submit for Question Review</button>
+<p id="questionMessage" class="error" role="status"></p>
+</form>
+<div class="admin-tools">
+<h3>Track your question</h3>
+<label for="trackingCode">Private tracking code</label>
+<input id="trackingCode" type="text" autocomplete="off" placeholder="Paste your private tracking code">
+<button id="trackQuestion" class="ghost" type="button">Check status</button>
+<div id="questionStatus" role="status" class="notice"></div>
+</div>
+</section>
+
 <section id="adminPanel" class="panel hidden" aria-live="polite">
 <p class="eyebrow" id="adminEyebrow">PRIVATE ACCESS</p><h2 id="adminTitle">THE HUMAN CODE — Admin</h2>
 <form id="adminLogin" novalidate>
@@ -63,6 +89,15 @@
 <form id="staffInviteForm" class="inline-form"><label><span id="staffEmailLabel">Staff email</span><input id="staffEmail" type="email" required placeholder="colleague@example.com"></label><button id="staffInviteButton" class="primary" type="submit">Send invitation</button></form>
 <p id="staffMessage" class="notice" role="status"></p><div id="staffList" class="admin-list"></div><h3 id="researchExportTitle">Research data export</h3><p class="notice" id="researchExportNote">Exports only completed reflections with optional research consent. Names, emails, session IDs and participant timestamps are excluded.</p><button id="exportResearch" class="ghost" type="button">Export consented research data</button><p id="exportMessage" class="notice" role="status"></p>
 </div>
+
+<div id="questionReviewTools" class="admin-tools">
+<h3>Talking with Ayna — Question Review</h3>
+<p class="record-meta">Review submitted questions, approve or reject them, and manually confirm payment only after checking it.</p>
+<div class="admin-actions"><button id="refreshQuestions" class="ghost" type="button">Refresh questions</button></div>
+<div id="questionReviewList" class="admin-list"></div>
+<p id="questionReviewMessage" class="error" role="status"></p>
+</div>
+
 <h3 id="recordsTitle">Reflection records</h3>
 <p class="notice" id="recordsNote">Private operational view. Records are anonymous session responses; staff cannot manage accounts.</p>
 <div class="admin-actions"><button id="refreshReports" class="ghost" type="button">Refresh records</button></div>
