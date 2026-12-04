@@ -40,14 +40,19 @@
 <h2>Conversation Guidance</h2>
 <p>Submit your question for review. If approved, payment details will be shared. Your private 20-minute session becomes available only after payment is verified.</p>
 <form id="questionForm">
-<label for="questionText">Your question</label>
-<textarea id="questionText" minlength="10" maxlength="3000" rows="4" required placeholder="Write your question here…"></textarea>
+<label for="questionText">Your question (write it or send a voice recording)</label>
+<textarea id="questionText" maxlength="3000" rows="4" placeholder="Write your question here…"></textarea>
+<div class="voice-composer question-recorder">
+<div class="quizfoot"><button id="questionRecordStart" class="ghost" type="button">Record voice question</button><button id="questionRecordStop" class="ghost" type="button" disabled>Stop recording</button><button id="questionAudioClear" class="ghost" type="button" disabled>Remove recording</button></div>
+<audio id="questionAudioPreview" controls class="hidden"></audio>
+<p id="questionAudioStatus" class="voice-status">You can type, record up to 5 minutes, or do both.</p>
+</div>
 <label for="sessionMode">Preferred session format</label>
 <select id="sessionMode">
-<option value="audio_call">Voice Call (audio only — no video)</option>
-<option value="voice_messages">Private Voice Messages (recorded)</option>
+<option value="audio_call">Audio Call + Messages</option>
+<option value="voice_messages">Voice Messages + Audio Call</option>
 </select>
-<p class="notice">Voice Call means audio only. Video calling is not available in this version.</p>
+<p class="notice">The private paid conversation will support text and voice messages. Live audio calling is being connected separately. No video.</p>
 <button id="submitQuestion" class="primary" type="submit">Submit for Question Review</button>
 <p id="questionMessage" class="error" role="status"></p>
 </form>
@@ -57,7 +62,11 @@
 <input id="trackingCode" type="text" autocomplete="off" placeholder="Paste your private tracking code">
 <button id="trackQuestion" class="ghost" type="button">Check status</button>
 <div id="questionStatus" role="status" class="notice"></div>
-<div id="privateSessionArea" class="admin-tools hidden" aria-live="polite"><h3>Private Conversation</h3><p id="privateSessionIntro"></p><p id="privateSessionInstructions" class="notice"></p><div id="clientVoiceConversation" class="voice-conversation hidden"><p class="notice">Send or listen to private recorded voice messages. Each message can be up to 5 minutes.</p><div id="clientVoiceList" class="voice-list"></div><div id="clientVoiceComposer"></div></div><p class="notice">Private voice messages are recorded messages, not a live call. Video calls are not available.</p></div>
+<div id="privateSessionArea" class="admin-tools hidden" aria-live="polite"><h3>Private Conversation</h3><p id="privateSessionIntro"></p><p id="privateSessionInstructions" class="notice"></p>
+<div class="conversation-chat"><h4>Text Messages</h4><div id="clientTextList" class="text-message-list"></div><div id="clientTextComposer" class="text-composer"><textarea id="clientTextInput" rows="2" maxlength="3000" placeholder="Write a private message…"></textarea><button id="clientTextSend" class="primary" type="button">Send message</button></div></div>
+<div id="clientVoiceConversation" class="voice-conversation"><h4>Voice Messages</h4><p class="notice">Record and send a private voice message. Up to 5 minutes.</p><div id="clientVoiceList" class="voice-list"></div><div id="clientVoiceComposer"></div></div>
+<div class="call-panel"><h4>Live Audio Call</h4><p class="notice">Audio-only call. Live calling will appear here after the calling service is connected. No video.</p><button id="clientCallButton" class="ghost" type="button" disabled>Live call setup pending</button></div>
+</div>
 </div>
 </section>
 
