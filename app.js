@@ -244,9 +244,9 @@ const romanQuestionMap=[
 "Disagreement ke baad aap ke liye sab se important kya hota hai?",
 "Difficult experience ko yaad karte hue aap kis cheez par focus karte hain?"
 ];
-function localizedQuestion(text,index){if(lang!=="ur")return text;return romanQuestionMap[index]||text;}
-function localizedAnswer(text){if(lang!=="ur"||!text)return text;const key=String(text).trim();if(romanAnswerMap[key])return romanAnswerMap[key];const normalized=key.toLowerCase();const match=Object.keys(romanAnswerMap).find(k=>k.toLowerCase()===normalized);return match?romanAnswerMap[match]:key;}
-function localizedDimension(text){return lang==="ur"?(romanDimensionLabels[text]||text.replaceAll("_"," ")):text.replaceAll("_"," ")}
+function localizedQuestion(text,index,language=lang){if(language!=="ur")return text;return romanQuestionMap[index]||text;}
+function localizedAnswer(text,language=lang){if(language!=="ur"||!text)return text;const key=String(text).trim();if(romanAnswerMap[key])return romanAnswerMap[key];const normalized=key.toLowerCase();const match=Object.keys(romanAnswerMap).find(k=>k.toLowerCase()===normalized);return match?romanAnswerMap[match]:key;}
+function localizedDimension(text,language=lang){return language==="ur"?(romanDimensionLabels[text]||text.replaceAll("_"," ")):text.replaceAll("_"," ")}
 function renderReports(reports){
  const root=$("reportsList");root.replaceChildren();
  reports.forEach((report)=>{
@@ -257,12 +257,13 @@ function renderReports(reports){
   const meta=el("p","record-meta",ta("language")+": "+(report.language||"en")+" · "+ta("consent")+": "+(report.consented_to_research?ta("yes"):ta("no")));
   card.append(meta);
   if(report.result){
-   card.append(el("h4","",ta("snapshot")));
-   card.append(el("p","",lang==="ur"?"Aap ke jawab is waqt ke self-reported response patterns ko reflect karte hain. Yeh fixed personality traits ya scientific score nahi hain.":(report.result.summary||"")));
+   const recordLang=report.language==="ur"?"ur":"en";
+   card.append(el("h4","",recordLang==="ur"?(recordLang==="ur"?"Aap ka response snapshot":ta("snapshot")):ta("snapshot")));
+   card.append(el("p","",recordLang==="ur"?"Aap ke jawab is waqt ke self-reported response patterns ko reflect karte hain. Yeh fixed personality traits ya scientific score nahi hain.":(report.result.summary||"")));
    const dimensions=el("div","report-dimensions");
    Object.entries(report.result.dimension_scores||{}).forEach(([key,value])=>{
     const item=el("div","report-dimension");
-    item.append(el("strong","",localizedDimension(key)),el("span","",localizedAnswer(value?.response||"")));
+    item.append(el("strong","",localizedDimension(key,recordLang)),el("span","",localizedAnswer(value?.response||"",recordLang)));
     dimensions.append(item);
    });
    card.append(dimensions);
@@ -272,9 +273,9 @@ function renderReports(reports){
     report.answers.forEach(a=>{
      const q=a.assessment_questions||{};
      const answerIndex=(a.question_order||list.children.length+1)-1;
-     const questionText=localizedQuestion(a.question_prompt||q.prompt||("Question "+(answerIndex+1)),answerIndex);
+     const questionText=localizedQuestion(a.question_prompt||q.prompt||("Question "+(answerIndex+1)),answerIndex,recordLang);
      const answerText=a.answer_text||(typeof a.answer==="string"?a.answer:(a.answer?.value||""));
-     list.append(el("li","",questionText+": "+(localizedAnswer(answerText)||"Answer unavailable")));
+     list.append(el("li","",questionText+": "+(localizedAnswer(answerText,recordLang)||"Answer unavailable")));
     });
     card.append(list);
    }
@@ -287,20 +288,20 @@ function renderResearchInsights(reports){
  const eligible=reports.filter(r=>r.status==="completed"&&r.consented_to_research===true);
  const totals=new Map();
  eligible.forEach(report=>(report.answers||[]).forEach((answer,i)=>{
-  const question=localizedQuestion(answer.question_prompt||answer.assessment_questions?.prompt||("Question "+(answer.question_order||i+1)),(answer.question_order||i+1)-1);
-  const response=localizedAnswer(answer.answer_text||(typeof answer.answer==="string"?answer.answer:(answer.answer?.value||"")));
+  const question=localizedQuestion(answer.question_prompt||answer.assessment_questions?.prompt||("Question "+(answer.question_order||i+1)),(answer.question_order||i+1)-1,"en");
+  const response=localizedAnswer(answer.answer_text||(typeof answer.answer==="string"?answer.answer:(answer.answer?.value||"")),"en");
   if(!response)return;
   if(!totals.has(question))totals.set(question,new Map());
   const counts=totals.get(question);counts.set(response,(counts.get(response)||0)+1);
  }));
  if(!totals.size){root.append(el("p","record-meta",ta("noResearch")));return;}
  totals.forEach((counts,question)=>{
-  const card=el("article","admin-record");card.append(el("strong","",question));
+  const card=el("article","admin-record");card.append(el("strong","",localizedQuestion(question,romanQuestionMap.findIndex((_,i)=>romanQuestionMap[i]===question),lang)));
   const total=[...counts.values()].reduce((sum,n)=>sum+n,0);
   card.append(el("p","record-meta",ta("responseCount")+": "+total));
   const list=el("ul","");
   [...counts.entries()].sort((a,b)=>b[1]-a[1]).forEach(([answer,count])=>{
-   const li=el("li","",answer+" — "+count+" ("+Math.round(count/total*100)+"%)");list.append(li);
+   const li=el("li","",localizedAnswer(answer,lang)+" — "+count+" ("+Math.round(count/total*100)+"%)");list.append(li);
   });
   card.append(list);root.append(card);
  });
