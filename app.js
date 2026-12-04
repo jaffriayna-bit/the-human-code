@@ -174,10 +174,60 @@ async function loadAdminDashboard(){
   const consented=data.reports.filter(r=>r.consented_to_research===true).length;
   $("adminStats").textContent=ta("total")+": "+data.reports.length+" · "+ta("completed")+": "+completed+" · "+ta("consent")+": "+consented;
   renderReports(data.reports);renderResearchInsights(data.reports);
+  if(data.role==="owner") await loadQuestionRequests();
   if(data.role==="owner") renderStaff(data.staff||[]);
   $("reportsMessage").textContent=data.role==="staff"?(data.message||ta("staffLimited")):(data.reports.length?ta("latest")+" "+data.reports.length+" "+ta("recordsSuffix"):ta("none"));
  }catch(err){$("reportsMessage").textContent=err.message||"Could not load records.";}
 }
+
+async function loadQuestionRequests(){
+ const root=$("questionReviewList"); if(!root)return;
+ root.replaceChildren();
+ try{
+  const data=await adminApi({action:"admin_question_list"});
+  if(!data.questions?.length){root.append(el("p","record-meta","No questions submitted yet."));return;}
+  data.questions.forEach(q=>{
+   const card=el("article","admin-record");
+   card.append(el("strong","", "Request "+q.id.slice(0,8).toUpperCase()));
+   card.append(el("p","",q.question));
+   card.append(el("p","record-meta","Language: "+(q.language==="ur"?"Roman Urdu":"English")+" · Preferred format: "+(q.preferred_session_mode==="voice_messages"?"Voice Messages":"Audio-only Voice Call")+" · Status: "+q.status));
+   card.append(el("p","record-meta",new Date(q.created_at).toLocaleString()));
+   const note=document.createElement("textarea");note.rows=2;note.maxLength=1000;note.placeholder="Optional review note";note.value=q.review_note||"";
+   const payment=document.createElement("textarea");payment.rows=2;payment.maxLength=1500;payment.placeholder="Payment instructions (only for approved questions)";payment.value=q.payment_instructions||"";
+   card.append(note,payment);
+   const actions=el("div","quizfoot");
+   const addAction=(label,status)=>{const b=el("button","ghost",label);b.type="button";b.addEventListener("click",async()=>{
+    b.disabled=true;
+    try{await adminApi({action:"admin_question_update",request_id:q.id,status,review_note:note.value,payment_instructions:payment.value});await loadQuestionRequests();}
+    catch(err){$("questionReviewMessage").textContent=err.message||"Could not update request.";b.disabled=false;}
+   });actions.append(b);};
+   if(q.status==="pending_review"){addAction("Approve", "approved");addAction("Reject","rejected");}
+   if(q.status==="approved")addAction("Mark Payment Confirmed","payment_confirmed");
+   if(q.status==="payment_confirmed")addAction("Mark Conversation Completed","conversation_completed");
+   card.append(actions);root.append(card);
+  });
+ }catch(err){$("questionReviewMessage").textContent=err.message||"Could not load questions.";}
+}
+$("refreshQuestions")?.addEventListener("click",loadQuestionRequests);
+$("questionForm")?.addEventListener("submit",async(e)=>{
+ e.preventDefault();const button=$("submitQuestion"),message=$("questionMessage");
+ button.disabled=true;message.textContent="Submitting your question securely…";
+ try{
+  const data=await api({action:"question_submit",question:$("questionText").value,language:lang,preferred_session_mode:$("sessionMode").value});
+  $("trackingCode").value=data.lookup_token;
+  message.textContent="Submitted for Question Review. Save your private tracking code: "+data.lookup_token;
+  $("questionText").value="";
+ }catch(err){message.textContent=err.message||"Could not submit your question.";}
+ finally{button.disabled=false;}
+});
+$("trackQuestion")?.addEventListener("click",async()=>{
+ const root=$("questionStatus");root.textContent="Checking…";
+ try{
+  const data=await api({action:"question_status",lookup_token:$("trackingCode").value.trim()});
+  const q=data.request;root.textContent="Status: "+q.status.replaceAll("_"," ") + (q.review_note?" · Note: "+q.review_note:"") + (q.payment_instructions?" · Payment: "+q.payment_instructions:"");
+ }catch(err){root.textContent=err.message||"Could not find this request.";}
+});
+
 const romanDimensionLabels={boundaries:"Hudood muqarrar karna",adaptability:"Tabdeeli ke mutabiq dhalna", "coping style":"Jazbaat se deal karna", "social style":"Logon ke saath rawayya", "conflict style":"Ikhtilaf ka response", "decision style":"Faisla karne ka andaaz", "reflection style":"Tajurbe par ghour", "feedback response":"Feedback par response", "uncertainty response":"Ghair yaqeeniyat se deal karna", "interpersonal expectations":"Rishton se umeedein"};
 const romanAnswerMap={
 "I offer an alternative that feels manageable.":"Main manageable alternative offer karta/karti hoon.",
