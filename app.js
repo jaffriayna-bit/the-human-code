@@ -194,11 +194,12 @@ async function loadQuestionRequests(){
    card.append(el("p","record-meta",new Date(q.created_at).toLocaleString()));
    const note=document.createElement("textarea");note.rows=2;note.maxLength=1000;note.placeholder="Optional review note";note.value=q.review_note||"";
    const payment=document.createElement("textarea");payment.rows=2;payment.maxLength=1500;payment.placeholder="Payment instructions (only for approved questions)";payment.value=q.payment_instructions||"";
-   card.append(note,payment);
+   const sessionInfo=document.createElement("textarea");sessionInfo.rows=2;sessionInfo.maxLength=2000;sessionInfo.placeholder="Private session instructions (shown only after payment is confirmed)";sessionInfo.value=q.session_instructions||"";
+   card.append(note,payment,sessionInfo);
    const actions=el("div","quizfoot");
    const addAction=(label,status)=>{const b=el("button","ghost",label);b.type="button";b.addEventListener("click",async()=>{
     b.disabled=true;
-    try{await adminApi({action:"admin_question_update",request_id:q.id,status,review_note:note.value,payment_instructions:payment.value});await loadQuestionRequests();}
+    try{await adminApi({action:"admin_question_update",request_id:q.id,status,review_note:note.value,payment_instructions:payment.value,session_instructions:sessionInfo.value});await loadQuestionRequests();}
     catch(err){$("questionReviewMessage").textContent=err.message||"Could not update request.";b.disabled=false;}
    });actions.append(b);};
    if(q.status==="pending_review"){addAction("Approve", "approved");addAction("Reject","rejected");}
@@ -225,6 +226,11 @@ $("trackQuestion")?.addEventListener("click",async()=>{
  try{
   const data=await api({action:"question_status",lookup_token:$("trackingCode").value.trim()});
   const q=data.request;root.textContent="Status: "+q.status.replaceAll("_"," ") + (q.review_note?" · Note: "+q.review_note:"") + (q.payment_instructions?" · Payment: "+q.payment_instructions:"");
+ const area=$("privateSessionArea");area.classList.toggle("hidden",!["payment_confirmed","conversation_completed"].includes(q.status));
+ if(!area.classList.contains("hidden")){
+  $("privateSessionIntro").textContent=q.preferred_session_mode==="voice_messages"?"Your selected format: private voice messages.":"Your selected format: audio-only voice call (20 minutes; no video).";
+  $("privateSessionInstructions").textContent=q.session_instructions||"Payment is confirmed. Your session instructions have not been added yet. Please check again later.";
+ }
  }catch(err){root.textContent=err.message||"Could not find this request.";}
 });
 
