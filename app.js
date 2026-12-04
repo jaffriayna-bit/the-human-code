@@ -206,10 +206,17 @@ async function loadQuestionRequests(){
    if(q.status==="approved")addAction("Mark Payment Confirmed","payment_confirmed");
    if(q.status==="payment_confirmed")addAction("Mark Conversation Completed","conversation_completed");
    card.append(actions);
-   if(q.preferred_session_mode==="voice_messages"&&["payment_confirmed","conversation_completed"].includes(q.status)){
-    const panel=el("div","admin-tools");panel.append(el("strong","","Private Voice Messages"));
-    const list=el("div","voice-list");panel.append(list);
-    const refresh=voiceButton("Refresh messages");refresh.addEventListener("click",()=>renderVoiceList(list,"admin_voice_list",{request_id:q.id}));panel.append(refresh);
+   if(q.question_audio_url){const questionAudio=el("div","voice-message");questionAudio.append(el("strong","","Voice question from user"));const player=document.createElement("audio");player.controls=true;player.src=q.question_audio_url;player.preload="none";questionAudio.append(player);card.append(questionAudio);}
+   if(["payment_confirmed","conversation_completed"].includes(q.status)){
+    const panel=el("div","admin-tools");panel.append(el("strong","","Private Conversation"));
+    const textList=el("div","text-message-list");panel.append(el("h4","","Text Messages"),textList);
+    const textInput=document.createElement("textarea");textInput.rows=2;textInput.maxLength=3000;textInput.placeholder="Write a private reply…";
+    const textSend=voiceButton("Send text reply","primary");const textStatus=el("p","voice-status","");
+    panel.append(textInput,textSend,textStatus);setupTextComposer(textInput,textSend,{owner:true,requestId:q.id,listRoot:textList,status:textStatus});
+    const refreshText=voiceButton("Refresh text messages");refreshText.addEventListener("click",()=>renderTextMessages(textList,"admin_conversation_message_list",{request_id:q.id}));panel.append(refreshText);
+    renderTextMessages(textList,"admin_conversation_message_list",{request_id:q.id});
+    panel.append(el("h4","","Voice Messages"));const list=el("div","voice-list");panel.append(list);
+    const refresh=voiceButton("Refresh voice messages");refresh.addEventListener("click",()=>renderVoiceList(list,"admin_voice_list",{request_id:q.id}));panel.append(refresh);
     if(q.status==="payment_confirmed"){const composer=el("div","");panel.append(composer);setupVoiceComposer(composer,{owner:true,requestId:q.id,listRoot:list});}
     else panel.append(el("p","record-meta","Conversation completed — listening only."));
     card.append(panel);renderVoiceList(list,"admin_voice_list",{request_id:q.id});
@@ -219,14 +226,65 @@ async function loadQuestionRequests(){
  }catch(err){$("questionReviewMessage").textContent=err.message||"Could not load questions.";}
 }
 $("refreshQuestions")?.addEventListener("click",loadQuestionRequests);
+let questionAudioBlob=null,questionAudioMime="",questionAudioDuration=0,questionRecorder=null,questionStream=null,questionChunks=[],questionStartedAt=0;
+const questionStart=$("questionRecordStart"),questionStop=$("questionRecordStop"),questionClear=$("questionAudioClear"),questionPreview=$("questionAudioPreview"),questionAudioStatus=$("questionAudioStatus");
+questionStart?.addEventListener("click",async()=>{
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){questionAudioStatus.textContent="Voice recording is not supported in this browser.";return;}
+ try{
+  questionStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const types=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"],chosen=types.find(t=>MediaRecorder.isTypeSupported(t))||"";
+  questionRecorder=chosen?new MediaRecorder(questionStream,{mimeType:chosen}):new MediaRecorder(questionStream);
+  questionChunks=[];questionStartedAt=Date.now();
+  questionRecorder.ondataavailable=e=>{if(e.data?.size)questionChunks.push(e.data);};
+  questionRecorder.onstop=()=>{
+   questionAudioMime=(questionRecorder?.mimeType||chosen||"audio/webm").split(";")[0];
+   questionAudioBlob=new Blob(questionChunks,{type:questionAudioMime});
+   questionAudioDuration=Math.max(1,Math.min(300,Math.round((Date.now()-questionStartedAt)/1000)));
+   questionPreview.src=URL.createObjectURL(questionAudioBlob);questionPreview.classList.remove("hidden");
+   questionAudioStatus.textContent="Voice question recorded ("+questionAudioDuration+" sec). You can listen before submitting.";
+   questionClear.disabled=false;questionStart.disabled=false;questionStop.disabled=true;
+   questionStream?.getTracks().forEach(t=>t.stop());questionStream=null;questionRecorder=null;
+  };
+  questionRecorder.start();questionStart.disabled=true;questionStop.disabled=false;questionAudioStatus.textContent="Recording… Maximum 5 minutes.";
+  setTimeout(()=>{if(questionRecorder?.state==="recording"){questionAudioStatus.textContent="5-minute limit reached.";questionRecorder.stop();}},300000);
+ }catch(err){questionAudioStatus.textContent=err.name==="NotAllowedError"?"Microphone permission was not granted.":"Could not start recording.";questionStream?.getTracks().forEach(t=>t.stop());questionStream=null;}
+});
+questionStop?.addEventListener("click",()=>{if(questionRecorder?.state==="recording")questionRecorder.stop();});
+questionClear?.addEventListener("click",()=>{questionAudioBlob=null;questionAudioMime="";questionAudioDuration=0;questionPreview.pause();questionPreview.removeAttribute("src");questionPreview.classList.add("hidden");questionClear.disabled=true;questionAudioStatus.textContent="Voice recording removed. You can record again.";});
+async function uploadQuestionAudio(){
+ if(!questionAudioBlob)return null;
+ const prep=await api({action:"question_voice_prepare",mime_type:questionAudioMime,duration_seconds:questionAudioDuration});
+ const {error}=await authClient.storage.from(VOICE_BUCKET).uploadToSignedUrl(prep.path,prep.token,questionAudioBlob,{contentType:questionAudioMime,upsert:false});
+ if(error)throw error;
+ return {question_audio_path:prep.path,question_audio_mime_type:questionAudioMime,question_audio_duration_seconds:questionAudioDuration};
+}
+async function renderTextMessages(root,action,payload){
+ root.replaceChildren(el("p","record-meta","Loading messages…"));
+ try{
+  const data=action.startsWith("admin_")?await adminApi({action,...payload}):await api({action,...payload});
+  root.replaceChildren();
+  if(!data.messages?.length){root.append(el("p","record-meta","No text messages yet."));return;}
+  data.messages.forEach(m=>{const item=el("div","text-message");item.append(el("strong","",m.sender==="owner"?"Ayna":"You"),el("span","",m.message),el("p","record-meta",new Date(m.created_at).toLocaleString()));root.append(item);});
+ }catch(err){root.replaceChildren(el("p","error",err.message||"Could not load messages."));}
+}
+function setupTextComposer(input,button,config){
+ if(!input||!button)return;
+ button.onclick=async()=>{const message=input.value.trim();if(!message)return;button.disabled=true;
+  try{if(config.owner)await adminApi({action:"admin_conversation_message_send",request_id:config.requestId,message});else await api({action:"conversation_message_send",lookup_token:config.token,message});
+   input.value="";await renderTextMessages(config.listRoot,config.owner?"admin_conversation_message_list":"conversation_message_list",config.owner?{request_id:config.requestId}:{lookup_token:config.token});
+  }catch(err){config.status.textContent=err.message||"Message could not be sent.";}finally{button.disabled=false;}
+ };
+}
 $("questionForm")?.addEventListener("submit",async(e)=>{
- e.preventDefault();const button=$("submitQuestion"),message=$("questionMessage");
+ e.preventDefault();const button=$("submitQuestion"),message=$("questionMessage"),question=$("questionText").value.trim();
+ if(question.length<10&&!questionAudioBlob){message.textContent="Please write at least 10 characters or record a voice question.";return;}
  button.disabled=true;message.textContent="Submitting your question securely…";
  try{
-  const data=await api({action:"question_submit",question:$("questionText").value,language:lang,preferred_session_mode:$("sessionMode").value});
+  const audio=await uploadQuestionAudio();
+  const data=await api({action:"question_submit",question,language:lang,preferred_session_mode:$("sessionMode").value,...(audio||{})});
   $("trackingCode").value=data.lookup_token;
   message.textContent="Submitted for Question Review. Save your private tracking code: "+data.lookup_token;
-  $("questionText").value="";
+  $("questionText").value="";questionAudioBlob=null;questionPreview.pause();questionPreview.removeAttribute("src");questionPreview.classList.add("hidden");questionClear.disabled=true;questionAudioStatus.textContent="You can type, record up to 5 minutes, or do both.";
  }catch(err){message.textContent=err.message||"Could not submit your question.";}
  finally{button.disabled=false;}
 });
@@ -237,15 +295,14 @@ $("trackQuestion")?.addEventListener("click",async()=>{
   const q=data.request;root.textContent="Status: "+q.status.replaceAll("_"," ") + (q.review_note?" · Note: "+q.review_note:"") + (q.payment_instructions?" · Payment: "+q.payment_instructions:"");
  const area=$("privateSessionArea");area.classList.toggle("hidden",!["payment_confirmed","conversation_completed"].includes(q.status));
  if(!area.classList.contains("hidden")){
-  $("privateSessionIntro").textContent=q.preferred_session_mode==="voice_messages"?"Your selected format: private voice messages.":"Your selected format: audio-only voice call (20 minutes; no video).";
-  $("privateSessionInstructions").textContent=q.session_instructions||"Payment is confirmed. Your session instructions have not been added yet. Please check again later.";
-  const voiceBox=$("clientVoiceConversation");voiceBox?.classList.toggle("hidden",q.preferred_session_mode!=="voice_messages");
-  if(q.preferred_session_mode==="voice_messages"){
-   const list=$("clientVoiceList"),composer=$("clientVoiceComposer"),token=$("trackingCode").value.trim();
-   await renderVoiceList(list,"voice_list",{lookup_token:token});
-   if(q.status==="payment_confirmed")setupVoiceComposer(composer,{token,listRoot:list,owner:false});
-   else composer.replaceChildren(el("p","record-meta","Conversation completed — listening only."));
-  }
+  const token=$("trackingCode").value.trim();
+  $("privateSessionIntro").textContent="Your private conversation supports text and recorded voice messages. Live audio calling is being connected separately (no video).";
+  $("privateSessionInstructions").textContent=q.session_instructions||"Payment is confirmed. Your private conversation is now available.";
+  await renderTextMessages($("clientTextList"),"conversation_message_list",{lookup_token:token});
+  setupTextComposer($("clientTextInput"),$("clientTextSend"),{token,listRoot:$("clientTextList"),status:$("questionStatus")});
+  await renderVoiceList($("clientVoiceList"),"voice_list",{lookup_token:token});
+  if(q.status==="payment_confirmed")setupVoiceComposer($("clientVoiceComposer"),{token,listRoot:$("clientVoiceList"),owner:false});
+  else $("clientVoiceComposer").replaceChildren(el("p","record-meta","Conversation completed — listening only."));
  }
  }catch(err){root.textContent=err.message||"Could not find this request.";}
 });
