@@ -19,3 +19,7 @@
 .staff-row{padding:12px 0;border-bottom:1px solid var(--line)}
 .staff-row>div{display:grid;gap:3px}
 @media(max-width:520px){.inline-form{display:grid}.inline-form button{width:100%}.record-head{align-items:flex-start;flex-direction:column}}
+
+#questionText,#trackingCode,#sessionMode,.admin-record textarea{width:100%;margin:8px 0 14px;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b1425;color:var(--text);font:inherit}
+#questionForm label,#talking label{display:block;font-weight:700;margin-top:12px}
+#questionReviewTools .quizfoot{display:flex;flex-wrap:wrap;justify-content:flex-start}
