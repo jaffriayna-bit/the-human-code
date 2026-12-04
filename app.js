@@ -299,6 +299,8 @@ $("trackQuestion")?.addEventListener("click",async()=>{
   $("privateSessionIntro").textContent="Your private conversation supports text and recorded voice messages. Live audio calling is being connected separately (no video).";
   $("privateSessionInstructions").textContent=q.session_instructions||"Payment is confirmed. Your private conversation is now available.";
   await renderTextMessages($("clientTextList"),"conversation_message_list",{lookup_token:token});
+  $("clientTextRefresh").onclick=()=>renderTextMessages($("clientTextList"),"conversation_message_list",{lookup_token:token});
+  $("clientVoiceRefresh").onclick=()=>renderVoiceList($("clientVoiceList"),"voice_list",{lookup_token:token});
   setupTextComposer($("clientTextInput"),$("clientTextSend"),{token,listRoot:$("clientTextList"),status:$("questionStatus")});
   await renderVoiceList($("clientVoiceList"),"voice_list",{lookup_token:token});
   if(q.status==="payment_confirmed")setupVoiceComposer($("clientVoiceComposer"),{token,listRoot:$("clientVoiceList"),owner:false});
