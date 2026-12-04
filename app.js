@@ -359,7 +359,7 @@ function tr(key){return copy[lang][key]||copy.en[key]}
 async function api(payload){const response=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds","Authorization":"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||tr("failed"));return data}
 function show(id){["intro","quiz","result"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
 function setLanguage(){
- $("lang").textContent=lang==="en"?"Roman Urdu":"English";
+ $("lang").textContent=lang==="en"?"English":"Roman Urdu";
  document.documentElement.lang=lang==="en"?"en":"ur";
  $("introCopy").textContent=tr("intro");$("consentCopy").textContent=tr("consent");$("disclaimer").textContent=tr("notice");
  $("heroEyebrow").textContent=lang==="en"?"BEHAVIOR • SELF-REFLECTION • AWARENESS":"BEHAVIOR • KHUD AAGAHI • SELF-REFLECTION";
