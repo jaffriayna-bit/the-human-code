@@ -205,7 +205,16 @@ async function loadQuestionRequests(){
    if(q.status==="pending_review"){addAction("Approve", "approved");addAction("Reject","rejected");}
    if(q.status==="approved")addAction("Mark Payment Confirmed","payment_confirmed");
    if(q.status==="payment_confirmed")addAction("Mark Conversation Completed","conversation_completed");
-   card.append(actions);root.append(card);
+   card.append(actions);
+   if(q.preferred_session_mode==="voice_messages"&&["payment_confirmed","conversation_completed"].includes(q.status)){
+    const panel=el("div","admin-tools");panel.append(el("strong","","Private Voice Messages"));
+    const list=el("div","voice-list");panel.append(list);
+    const refresh=voiceButton("Refresh messages");refresh.addEventListener("click",()=>renderVoiceList(list,"admin_voice_list",{request_id:q.id}));panel.append(refresh);
+    if(q.status==="payment_confirmed"){const composer=el("div","");panel.append(composer);setupVoiceComposer(composer,{owner:true,requestId:q.id,listRoot:list});}
+    else panel.append(el("p","record-meta","Conversation completed — listening only."));
+    card.append(panel);renderVoiceList(list,"admin_voice_list",{request_id:q.id});
+   }
+   root.append(card);
   });
  }catch(err){$("questionReviewMessage").textContent=err.message||"Could not load questions.";}
 }
@@ -230,9 +239,71 @@ $("trackQuestion")?.addEventListener("click",async()=>{
  if(!area.classList.contains("hidden")){
   $("privateSessionIntro").textContent=q.preferred_session_mode==="voice_messages"?"Your selected format: private voice messages.":"Your selected format: audio-only voice call (20 minutes; no video).";
   $("privateSessionInstructions").textContent=q.session_instructions||"Payment is confirmed. Your session instructions have not been added yet. Please check again later.";
+  const voiceBox=$("clientVoiceConversation");voiceBox?.classList.toggle("hidden",q.preferred_session_mode!=="voice_messages");
+  if(q.preferred_session_mode==="voice_messages"){
+   const list=$("clientVoiceList"),composer=$("clientVoiceComposer"),token=$("trackingCode").value.trim();
+   await renderVoiceList(list,"voice_list",{lookup_token:token});
+   if(q.status==="payment_confirmed")setupVoiceComposer(composer,{token,listRoot:list,owner:false});
+   else composer.replaceChildren(el("p","record-meta","Conversation completed — listening only."));
+  }
  }
  }catch(err){root.textContent=err.message||"Could not find this request.";}
 });
+
+
+const VOICE_BUCKET="private-voice-messages";
+function voiceButton(label,cls="ghost"){const b=el("button",cls,label);b.type="button";return b;}
+async function renderVoiceList(root,action,payload){
+ root.replaceChildren(el("p","record-meta","Loading private voice messages…"));
+ try{
+  const data=action==="admin_voice_list"?await adminApi({action,...payload}):await api({action,...payload});
+  root.replaceChildren();
+  if(!data.messages?.length){root.append(el("p","record-meta","No voice messages yet."));return;}
+  data.messages.forEach(m=>{
+   const item=el("div","voice-message");item.append(el("strong","",m.sender==="owner"?"Ayna":"You"));
+   const audio=document.createElement("audio");audio.controls=true;audio.preload="none";audio.src=m.signed_url;
+   item.append(audio,el("p","record-meta",new Date(m.created_at).toLocaleString()+" · "+m.duration_seconds+" sec"));root.append(item);
+  });
+ }catch(err){root.replaceChildren(el("p","error",err.message||"Could not load voice messages."));}
+}
+function setupVoiceComposer(root,config){
+ root.replaceChildren();const wrap=el("div","voice-composer"),start=voiceButton("Start recording","primary"),stop=voiceButton("Stop and send recording"),status=el("p","voice-status","Recording limit: 5 minutes. Allow microphone access when asked.");
+ stop.disabled=true;wrap.append(start,stop,status);root.append(wrap);
+ let recorder=null,stream=null,chunks=[],startedAt=0,limitTimer=null;
+ const release=()=>{if(limitTimer)clearTimeout(limitTimer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;recorder=null;};
+ const send=async(blob,mime,duration)=>{
+  status.textContent="Uploading your private voice message…";start.disabled=true;stop.disabled=true;
+  try{
+   const p={mime_type:mime,duration_seconds:duration};if(config.owner)p.request_id=config.requestId;else p.lookup_token=config.token;
+   const prep=config.owner?await adminApi({action:"admin_voice_prepare",...p}):await api({action:"voice_prepare",...p});
+   const {error}=await authClient.storage.from(VOICE_BUCKET).uploadToSignedUrl(prep.path,prep.token,blob,{contentType:mime,upsert:false});if(error)throw error;
+   const data={storage_path:prep.path,mime_type:mime,duration_seconds:duration};if(config.owner)data.request_id=config.requestId;else data.lookup_token=config.token;
+   if(config.owner)await adminApi({action:"admin_voice_commit",...data});else await api({action:"voice_commit",...data});
+   status.textContent="Voice message sent.";
+   await renderVoiceList(config.listRoot,config.owner?"admin_voice_list":"voice_list",config.owner?{request_id:config.requestId}:{lookup_token:config.token});
+  }catch(err){status.textContent=err.message||"Voice message could not be sent.";}
+  finally{start.disabled=false;stop.disabled=true;}
+ };
+ start.addEventListener("click",async()=>{
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status.textContent="Voice recording is not supported in this browser.";return;}
+  try{
+   stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   const types=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"],chosen=types.find(t=>MediaRecorder.isTypeSupported(t))||"";
+   recorder=chosen?new MediaRecorder(stream,{mimeType:chosen}):new MediaRecorder(stream);chunks=[];startedAt=Date.now();
+   recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+   recorder.onerror=()=>{status.textContent="Recording failed. Please try again.";release();start.disabled=false;stop.disabled=true;};
+   recorder.onstop=async()=>{
+    const mime=(recorder?.mimeType||chosen||"audio/webm").split(";")[0],blob=new Blob(chunks,{type:mime}),duration=Math.max(1,Math.min(300,Math.round((Date.now()-startedAt)/1000)));
+    release();if(!blob.size){status.textContent="No audio was recorded.";start.disabled=false;stop.disabled=true;return;}
+    if(blob.size>9*1024*1024){status.textContent="This recording is too large. Please record a shorter message.";start.disabled=false;stop.disabled=true;return;}
+    await send(blob,mime,duration);
+   };
+   recorder.start();start.disabled=true;stop.disabled=false;status.textContent="Recording… Maximum 5 minutes.";
+   limitTimer=setTimeout(()=>{if(recorder?.state==="recording")recorder.stop();},300000);
+  }catch(err){status.textContent=err.name==="NotAllowedError"?"Microphone permission was not granted.":"Could not start recording. Please try again.";release();start.disabled=false;stop.disabled=true;}
+ });
+ stop.addEventListener("click",()=>{if(recorder?.state==="recording"){status.textContent="Finishing recording…";recorder.stop();}});
+}
 
 const romanDimensionLabels={boundaries:"Hudood muqarrar karna",adaptability:"Tabdeeli ke mutabiq dhalna", "coping style":"Jazbaat se deal karna", "social style":"Logon ke saath rawayya", "conflict style":"Ikhtilaf ka response", "decision style":"Faisla karne ka andaaz", "reflection style":"Tajurbe par ghour", "feedback response":"Feedback par response", "uncertainty response":"Ghair yaqeeniyat se deal karna", "interpersonal expectations":"Rishton se umeedein"};
 const romanAnswerMap={
