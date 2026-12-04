@@ -26,7 +26,7 @@
 
   <h3>Question review and payments</h3>
   <p>Question submissions are reviewed by the project owner. If a request is approved, payment instructions may be shared separately. At present, an automated payment gateway is not connected to this website; payment confirmation is handled manually by the project owner. Private session instructions are shown in the tracking area only after the request is marked as payment-confirmed. The website does not collect or store card numbers, card security codes, or payment PINs.</p>
-  <p>The current version does not provide in-app audio calling, voice-note recording, or video calling. A session format preference is only a preference and does not mean that a calling or recording feature is built into the website.</p>
+  <p>For approved requests marked as payment-confirmed and set to Private Voice Messages, the website now supports recorded voice messages of up to five minutes. The browser asks for microphone permission when recording starts. Audio files are stored in a private Supabase Storage bucket, not a public file directory. Access is provided through time-limited signed links after the private tracking token is checked; owner replies require the owner account. Audio calling and video calling are not provided by this feature. Voice-message retention and self-service deletion periods have not yet been defined, so do not send highly sensitive information in a recording.</p>
 
   <h3>How information is used</h3>
   <p>Reflection responses are used to generate the on-screen Behavioral Snapshot. Question text is used to review and respond to the submitted request. Information is not a clinical diagnosis, validated psychometric score, or fixed personality label.</p>
