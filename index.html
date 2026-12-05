@@ -65,7 +65,7 @@
 <div id="privateSessionArea" class="admin-tools hidden" aria-live="polite"><h3>Private Conversation</h3><p id="privateSessionIntro"></p><p id="privateSessionInstructions" class="notice"></p>
 <div class="conversation-chat"><h4>Text Messages</h4><div id="clientTextList" class="text-message-list"></div><button id="clientTextRefresh" class="ghost" type="button">Refresh messages</button><div id="clientTextComposer" class="text-composer"><textarea id="clientTextInput" rows="2" maxlength="3000" placeholder="Write a private message…"></textarea><button id="clientTextSend" class="primary" type="button">Send message</button></div></div>
 <div id="clientVoiceConversation" class="voice-conversation"><h4>Voice Messages</h4><p class="notice">Record and send a private voice message. Up to 5 minutes.</p><div id="clientVoiceList" class="voice-list"></div><button id="clientVoiceRefresh" class="ghost" type="button">Refresh voice messages</button><div id="clientVoiceComposer"></div></div>
-<div class="call-panel"><h4>Live Audio Call</h4><p class="notice">Audio-only call. Live calling will appear here after the calling service is connected. No video.</p><button id="clientCallButton" class="ghost" type="button" disabled>Live call setup pending</button></div>
+<div id="clientCallPanel" class="call-panel"></div>
 </div>
 </div>
 </section>
@@ -117,7 +117,7 @@
 </section>
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261204voice1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio2"></script>
 <script>
 (function(){
  const button=document.getElementById("adminSignIn");
