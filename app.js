@@ -335,6 +335,16 @@ async function mountAudioCallPanel(root,config){
  root.dataset.callPanelReady="1";root.replaceChildren();
  root.append(el("h4","","Live Audio Call"),el("p","notice","Private audio-only call. Your microphone permission is needed when you join. Video is disabled."));
  const state=el("p","record-meta","Checking call status…"),controls=el("div","call-controls");
+ if(config.owner){
+  const check=voiceButton("Check calling connection","ghost");
+  check.addEventListener("click",async()=>{
+   check.disabled=true;state.textContent="Checking Daily.co connection…";
+   try{await adminApi({action:"admin_daily_check"});state.textContent="Daily.co is connected. Audio calling is configured.";}
+   catch(err){state.textContent=err.message||"Could not verify Daily.co connection.";}
+   finally{check.disabled=false;}
+  });
+  root.append(check);
+ }
  const start=voiceButton(config.owner?"Call client":"Start audio call","primary");
  const join=voiceButton("Join / Accept call","ghost"),mute=voiceButton("Mute microphone","ghost"),end=voiceButton("End call","ghost");
  join.disabled=true;mute.disabled=true;end.disabled=true;
