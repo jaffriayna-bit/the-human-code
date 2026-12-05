@@ -306,9 +306,12 @@ $("trackQuestion")?.addEventListener("click",async()=>{
   $("clientVoiceRefresh").onclick=()=>renderVoiceList($("clientVoiceList"),"voice_list",{lookup_token:token});
   setupTextComposer($("clientTextInput"),$("clientTextSend"),{token,listRoot:$("clientTextList"),status:$("questionStatus")});
   await renderVoiceList($("clientVoiceList"),"voice_list",{lookup_token:token});
-  if(q.status==="payment_confirmed")setupVoiceComposer($("clientVoiceComposer"),{token,listRoot:$("clientVoiceList"),owner:false});
+  if(q.status==="payment_confirmed"){
+   setupVoiceComposer($("clientVoiceComposer"),{token,listRoot:$("clientVoiceList"),owner:false});
+  }else{
+   $("clientVoiceComposer").replaceChildren(el("p","record-meta","Conversation completed — listening only."));
+  }
   mountAudioCallPanel($("clientCallPanel"),{token,owner:false});
-  else $("clientVoiceComposer").replaceChildren(el("p","record-meta","Conversation completed — listening only."));
  }
  }catch(err){root.textContent=err.message||"Could not find this request.";}
 });
