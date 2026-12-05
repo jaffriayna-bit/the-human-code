@@ -219,7 +219,10 @@ async function loadQuestionRequests(){
     const refresh=voiceButton("Refresh voice messages");refresh.addEventListener("click",()=>renderVoiceList(list,"admin_voice_list",{request_id:q.id}));panel.append(refresh);
     if(q.status==="payment_confirmed"){const composer=el("div","");panel.append(composer);setupVoiceComposer(composer,{owner:true,requestId:q.id,listRoot:list});}
     else panel.append(el("p","record-meta","Conversation completed — listening only."));
-    card.append(panel);renderVoiceList(list,"admin_voice_list",{request_id:q.id});
+    card.append(panel);
+    const callPanel=el("div","call-panel");panel.append(callPanel);
+    mountAudioCallPanel(callPanel,{requestId:q.id,owner:true});
+    renderVoiceList(list,"admin_voice_list",{request_id:q.id});
    }
    root.append(card);
   });
@@ -296,7 +299,7 @@ $("trackQuestion")?.addEventListener("click",async()=>{
  const area=$("privateSessionArea");area.classList.toggle("hidden",!["payment_confirmed","conversation_completed"].includes(q.status));
  if(!area.classList.contains("hidden")){
   const token=$("trackingCode").value.trim();
-  $("privateSessionIntro").textContent="Your private conversation supports text and recorded voice messages. Live audio calling is being connected separately (no video).";
+  $("privateSessionIntro").textContent="Your private conversation supports private text messages, recorded voice messages, and live audio-only calls. No video.";
   $("privateSessionInstructions").textContent=q.session_instructions||"Payment is confirmed. Your private conversation is now available.";
   await renderTextMessages($("clientTextList"),"conversation_message_list",{lookup_token:token});
   $("clientTextRefresh").onclick=()=>renderTextMessages($("clientTextList"),"conversation_message_list",{lookup_token:token});
@@ -304,11 +307,87 @@ $("trackQuestion")?.addEventListener("click",async()=>{
   setupTextComposer($("clientTextInput"),$("clientTextSend"),{token,listRoot:$("clientTextList"),status:$("questionStatus")});
   await renderVoiceList($("clientVoiceList"),"voice_list",{lookup_token:token});
   if(q.status==="payment_confirmed")setupVoiceComposer($("clientVoiceComposer"),{token,listRoot:$("clientVoiceList"),owner:false});
+  mountAudioCallPanel($("clientCallPanel"),{token,owner:false});
   else $("clientVoiceComposer").replaceChildren(el("p","record-meta","Conversation completed — listening only."));
  }
  }catch(err){root.textContent=err.message||"Could not find this request.";}
 });
 
+
+
+const DAILY_CALL_SCRIPT="https://cdn.jsdelivr.net/npm/@daily-co/daily-js";
+function loadDailySdk(){
+ if(window.DailyIframe)return Promise.resolve(window.DailyIframe);
+ if(window.__humanCodeDailyPromise)return window.__humanCodeDailyPromise;
+ window.__humanCodeDailyPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement("script");script.src=DAILY_CALL_SCRIPT;script.async=true;
+  script.onload=()=>window.DailyIframe?resolve(window.DailyIframe):reject(new Error("Audio call library did not load."));
+  script.onerror=()=>reject(new Error("Could not load the audio call service. Check your internet."));
+  document.head.append(script);
+ });
+ return window.__humanCodeDailyPromise;
+}
+async function mountAudioCallPanel(root,config){
+ if(!root||root.dataset.callPanelReady==="1")return;
+ root.dataset.callPanelReady="1";root.replaceChildren();
+ root.append(el("h4","","Live Audio Call"),el("p","notice","Private audio-only call. Your microphone permission is needed when you join. Video is disabled."));
+ const state=el("p","record-meta","Checking call status…"),controls=el("div","call-controls");
+ const start=voiceButton(config.owner?"Call client":"Start audio call","primary");
+ const join=voiceButton("Join / Accept call","ghost"),mute=voiceButton("Mute microphone","ghost"),end=voiceButton("End call","ghost");
+ join.disabled=true;mute.disabled=true;end.disabled=true;
+ controls.append(start,join,mute,end);root.append(state,controls);
+ let callObject=null,joined=false,muted=false,joining=false,ended=false,lastCall=null,pollHandle=null;
+ const payload=config.owner?{request_id:config.requestId}:{lookup_token:config.token};
+ const send=async(action)=>config.owner?adminApi({action,...payload}):api({action,...payload});
+ const refresh=async()=>{
+  try{
+   const result=await send(config.owner?"admin_call_status":"call_status");lastCall=result.call;
+   if(joined){state.textContent="You are connected to the audio call.";start.disabled=true;join.disabled=true;mute.disabled=false;end.disabled=false;return;}
+   if(lastCall&&["ringing","active"].includes(lastCall.status)){
+    state.textContent=lastCall.initiated_by===(config.owner?"owner":"client")?"Your call is waiting for the other participant.":"Incoming audio call — tap Join / Accept.";
+    start.disabled=true;join.disabled=false;end.disabled=false;
+   }else{
+    state.textContent=lastCall?.status==="ended"?"The previous call has ended. You can start another call.":"No active call.";
+    start.disabled=false;join.disabled=true;end.disabled=true;
+   }
+  }catch(err){state.textContent=err.message||"Could not check call status.";}
+ };
+ const leaveLocal=async()=>{
+  if(callObject){try{await callObject.leave();}catch(_){}try{callObject.destroy();}catch(_){}}
+  callObject=null;joined=false;muted=false;mute.textContent="Mute microphone";mute.disabled=true;end.disabled=true;
+ };
+ const joinCall=async()=>{
+  if(joined||joining)return;joining=true;join.disabled=true;state.textContent="Connecting to the audio call…";
+  try{
+   const credentials=await send(config.owner?"admin_call_join":"call_join");
+   const Daily=await loadDailySdk();
+   callObject=Daily.createCallObject({audioSource:true,videoSource:false});
+   callObject.on("joined-meeting",()=>{joined=true;joining=false;state.textContent="Connected — audio only. Video is disabled.";mute.disabled=false;end.disabled=false;start.disabled=true;join.disabled=true;});
+   callObject.on("left-meeting",()=>{joined=false;joining=false;state.textContent="You left the audio call.";mute.disabled=true;end.disabled=true;start.disabled=false;join.disabled=true;});
+   callObject.on("error",(event)=>{state.textContent=event?.errorMsg||"The audio call encountered an error.";});
+   await callObject.join({url:credentials.room_url,token:credentials.token});
+  }catch(err){joining=false;join.disabled=false;state.textContent=err.message||"Could not join the audio call.";if(callObject)await leaveLocal();}
+ };
+ start.addEventListener("click",async()=>{
+  start.disabled=true;state.textContent="Starting a private audio call…";
+  try{await send(config.owner?"admin_call_start":"call_start");await refresh();await joinCall();}
+  catch(err){state.textContent=err.message||"Could not start the call.";start.disabled=false;await refresh();}
+ });
+ join.addEventListener("click",joinCall);
+ mute.addEventListener("click",async()=>{
+  if(!callObject||!joined)return;
+  try{muted=!muted;await callObject.setLocalAudio(!muted);mute.textContent=muted?"Unmute microphone":"Mute microphone";}
+  catch(err){state.textContent=err.message||"Could not change microphone state.";muted=!muted;}
+ });
+ end.addEventListener("click",async()=>{
+  end.disabled=true;
+  try{if(joined)await leaveLocal();await send(config.owner?"admin_call_end":"call_end");state.textContent="Call ended.";await refresh();}
+  catch(err){state.textContent=err.message||"Could not end the call.";}
+ });
+ await refresh();
+ pollHandle=window.setInterval(()=>{if(!joined&&!ended)refresh();},6000);
+ root.addEventListener("DOMNodeRemoved",()=>{ended=true;if(pollHandle)clearInterval(pollHandle);if(joined)leaveLocal();},{once:true});
+}
 
 const VOICE_BUCKET="private-voice-messages";
 function voiceButton(label,cls="ghost"){const b=el("button",cls,label);b.type="button";return b;}
