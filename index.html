@@ -191,7 +191,7 @@
   if(!window.supabase||!window.supabase.createClient){errorBox.textContent="Secure login could not load. Please check your internet and refresh.";return;}
   button.disabled=true;button.textContent="Signing in…";errorBox.textContent="Connecting securely…";
   try{
-   const client=window.supabase.createClient("https://ebygvxayxgugnbplqbnt.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds");
+   const client=window.supabase.createClient("https://ebygvxayxgugnbplqbnt.supabase.co","sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo");
    const result=await client.auth.signInWithPassword({email,password});
    if(result.error)throw result.error;
    const roleResult=await client.from("user_roles").select("role,is_active").eq("user_id",result.data.user.id).maybeSingle();
