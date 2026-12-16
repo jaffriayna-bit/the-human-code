@@ -1,5 +1,5 @@
 (() => {
-const url="https://ebygvxayxgugnbplqbnt.supabase.co",anon="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds";
+const url="https://ebygvxayxgugnbplqbnt.supabase.co",anon="sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo";
 const client=window.supabase?.createClient?window.supabase.createClient(url,anon,{auth:{flowType:"implicit",detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}}):null;
 window.humanCodeAuthClient=client;const $=id=>document.getElementById(id),gate=$("authGate"),content=$("appContent"),logout=$("memberSignOut");
 if(!client||!gate||!content)return;
