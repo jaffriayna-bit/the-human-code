@@ -1,0 +1,14 @@
+(() => {
+const url="https://ebygvxayxgugnbplqbnt.supabase.co",anon="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25nbnBscWJudCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk1NjE3MzU2LCJleHAiOjIxMTExOTMzNTZ9.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds";
+const client=window.supabase?.createClient?window.supabase.createClient(url,anon,{auth:{flowType:"implicit",detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}}):null;
+window.humanCodeAuthClient=client;const $=id=>document.getElementById(id),gate=$("authGate"),content=$("appContent"),logout=$("memberSignOut");
+if(!client||!gate||!content)return;
+const show=ok=>{gate.classList.toggle("hidden",ok);content.classList.toggle("hidden",!ok);logout.classList.toggle("hidden",!ok);};
+const form=which=>{ $("publicSignUp").classList.toggle("hidden",which!=="signup");$("publicLogIn").classList.toggle("hidden",which!=="login");$("showSignUp").className=which==="signup"?"primary":"ghost";$("showLogIn").className=which==="login"?"primary":"ghost";};
+$("showSignUp").addEventListener("click",()=>form("signup"));$("showLogIn").addEventListener("click",()=>form("login"));
+$("adminOpen").addEventListener("click",()=>{gate.classList.add("hidden");content.classList.remove("hidden");});
+$("publicSignUp").addEventListener("submit",async e=>{e.preventDefault();const b=$("memberSignUpSubmit"),m=$("memberSignUpMessage");b.disabled=true;m.textContent="Creating your free account…";try{const {data,error}=await client.auth.signUp({email:$("memberSignUpEmail").value.trim(),password:$("memberSignUpPassword").value,options:{emailRedirectTo:"https://jaffriayna-bit.github.io/the-human-code/"}});if(error)throw error;if(data.session){show(true);m.textContent="Account created. Welcome to THE HUMAN CODE.";}else{m.textContent="Registration received. Check your email to confirm your address, then log in here.";}}catch(err){m.textContent=err.message||"Could not create your account.";}finally{b.disabled=false;}});
+$("publicLogIn").addEventListener("submit",async e=>{e.preventDefault();const b=$("memberLogInSubmit"),m=$("memberLogInMessage");b.disabled=true;m.textContent="Logging in securely…";try{const {data,error}=await client.auth.signInWithPassword({email:$("memberLogInEmail").value.trim(),password:$("memberLogInPassword").value});if(error)throw error;if(!data.session)throw new Error("Login did not create a session. Please try again.");show(true);}catch(err){m.textContent=err.message||"Login failed. Please check your details.";}finally{b.disabled=false;}});
+logout.addEventListener("click",async()=>{logout.disabled=true;try{const {error}=await client.auth.signOut();if(error)throw error;show(false);form("login");}catch(err){alert(err.message||"Could not log out.");}finally{logout.disabled=false;}});
+client.auth.onAuthStateChange((_event,session)=>show(!!session));client.auth.getSession().then(({data,error})=>{if(!error)show(!!data.session);});form("signup");
+})();
