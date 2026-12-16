@@ -13,5 +13,47 @@
   const toBase64=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]||"");r.onerror=reject;r.readAsDataURL(blob);});
   const section=(heading,items,fmt)=>{if(!Array.isArray(items)||!items.length)return;const sec=document.createElement("section"),h=document.createElement("h3"),ul=document.createElement("ul");h.textContent=heading;sec.append(h);items.forEach(v=>{const li=document.createElement("li");li.textContent=fmt?fmt(v):String(v);ul.append(li);});sec.append(ul);preview.append(sec);};
   form.addEventListener("submit",async e=>{e.preventDefault();const story=textArea.value.trim(),consent=document.getElementById("storyPrivacyConfirm").checked;if(!story&&!audioBlob){message.textContent="Please write your story or add a voice recording first.";return;}if(!consent){message.textContent="Please confirm consent before submitting.";return;}if(story.length>12000||(audioBlob&&audioBlob.size>6*1024*1024)){message.textContent="Please shorten the story or voice recording (under 6 MB).";return;}submit.disabled=true;submit.textContent="Analyzing…";message.textContent="Your story is being processed for AI reflection.";preview.classList.add("hidden");try{const payload={action:"story_decode",category:labels[selected],title:document.getElementById("storyTitle").value.trim(),story};if(audioBlob){payload.audio_base64=await toBase64(audioBlob);payload.audio_mime_type=audioBlob.type||"audio/webm";}const authClient=window.humanCodeAuthClient;if(!authClient)throw new Error("Please log in before using Story Decoder.");const {data:{session}}=await authClient.auth.getSession();if(!session?.access_token)throw new Error("Your session has expired. Please log in again.");const response=await fetch("https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api",{method:"POST",headers:{"Content-Type":"application/json","apikey":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25nbnBscWJudCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk1NjE3MzU2LCJleHAiOjIxMTExOTMzNTZ9.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds","Authorization":"Bearer "+session.access_token},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Analysis could not be completed.");const data=result.analysis||{};preview.replaceChildren();const h=document.createElement("h3");h.textContent="Your Story Reflection";const p=document.createElement("p");p.textContent=data.overview||"Your reflection is ready.";preview.append(h,p);section("Experience timeline",data.events,x=>[x.stage,x.detail].filter(Boolean).join(" — "));section("Emotions mentioned",data.emotions);section("Possible behavior patterns",data.possible_patterns,x=>[x.pattern,x.evidence?"Evidence: "+x.evidence:""].filter(Boolean).join(" — "));section("Strengths",data.strengths);section("Areas to reflect on",data.reflection_areas);section("Key takeaways",data.takeaways);const note=document.createElement("p");note.className="notice";note.textContent=data.gentle_note||"This is a non-clinical reflection, not a diagnosis.";preview.append(note);preview.classList.remove("hidden");message.textContent=result.notice||"Analysis complete. Story is not saved in the app database.";}catch(err){message.textContent=err.message||"Something went wrong. Please try again.";}finally{submit.disabled=false;submit.innerHTML="Analyze my story <span>→</span>";}});
-  window.addEventListener("beforeunload",release);
+
+  // Optional AI Voice Conversation: browser speech recognition + authenticated Groq replies.
+  const voicePanel=document.createElement("section");
+  voicePanel.id="humanCodeVoiceChat";
+  voicePanel.className="panel";
+  voicePanel.innerHTML='<p class="eyebrow">AI VOICE CONVERSATION</p><h2>Talk with THE HUMAN CODE</h2><p class="notice">Speak naturally and hear an AI response. Microphone access is controlled by your browser. This is non-clinical; messages are processed for the reply and are not saved in the app database.</p><div class="quizfoot"><button id="hcVoiceStart" class="primary" type="button">Start speaking</button><button id="hcVoiceStop" class="ghost" type="button" disabled>Stop</button></div><p id="hcVoiceStatus" class="voice-status" role="status">Tap Start speaking, allow microphone access, and talk.</p><div id="hcVoiceTranscript" class="notice"></div><div id="hcVoiceReply" class="story-preview" aria-live="polite"></div><div class="quizfoot"><input id="hcVoiceTyped" type="text" maxlength="3000" placeholder="Or type a message…" style="flex:1;min-width:0"><button id="hcVoiceSend" class="ghost" type="button">Send</button></div><button id="hcVoiceMute" class="ghost" type="button">Mute spoken replies</button>';
+  document.getElementById("storyDecoding").after(voicePanel);
+  const vStart=voicePanel.querySelector("#hcVoiceStart"),vStop=voicePanel.querySelector("#hcVoiceStop"),vStatus=voicePanel.querySelector("#hcVoiceStatus"),vTranscript=voicePanel.querySelector("#hcVoiceTranscript"),vReply=voicePanel.querySelector("#hcVoiceReply"),vTyped=voicePanel.querySelector("#hcVoiceTyped"),vSend=voicePanel.querySelector("#hcVoiceSend"),vMute=voicePanel.querySelector("#hcVoiceMute");
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  let recognition=null, voiceHistory=[],voiceMuted=false,voiceBusy=false;
+  vMute.addEventListener("click",()=>{voiceMuted=!voiceMuted;vMute.textContent=voiceMuted?"Enable spoken replies":"Mute spoken replies";if(voiceMuted&&window.speechSynthesis)window.speechSynthesis.cancel();});
+  const sendVoiceText=async(raw)=>{
+    const messageText=String(raw||"").trim();if(!messageText||voiceBusy)return;
+    voiceBusy=true;vSend.disabled=true;vStart.disabled=true;vStatus.textContent="Thinking…";vTranscript.textContent="You: "+messageText;
+    try{
+      const authClient=window.humanCodeAuthClient;if(!authClient)throw new Error("Please log in first.");
+      const {data:{session}}=await authClient.auth.getSession();if(!session?.access_token)throw new Error("Your session expired. Please log in again.");
+      const response=await fetch("https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api",{
+        method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo","Authorization":"Bearer "+session.access_token},
+        body:JSON.stringify({action:"voice_chat",message:messageText,history:voiceHistory})
+      });
+      const result=await response.json();if(!response.ok)throw new Error(result.error||"AI Voice is temporarily unavailable.");
+      const answer=String(result.reply||"");voiceHistory.push({role:"user",content:messageText},{role:"assistant",content:answer});voiceHistory=voiceHistory.slice(-8);
+      vReply.textContent="THE HUMAN CODE: "+answer;vStatus.textContent=result.notice||"Reply ready.";
+      if(!voiceMuted&&window.speechSynthesis&&answer){window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(answer);utterance.lang=/[؀-ۿ]/.test(answer)?"ur-PK":"en-US";window.speechSynthesis.speak(utterance);}
+    }catch(error){vStatus.textContent=error.message||"Could not send your message.";}
+    finally{voiceBusy=false;vSend.disabled=false;vStart.disabled=false;}
+  };
+  vSend.addEventListener("click",()=>{const value=vTyped.value.trim();if(value){vTyped.value="";sendVoiceText(value);}});
+  vTyped.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();vSend.click();}});
+  vStart.addEventListener("click",()=>{
+    if(!SR){vStatus.textContent="Live speech recognition is not supported in this browser. You can type a message below.";return;}
+    try{
+      recognition=new SR();recognition.lang=navigator.language||"en-US";recognition.continuous=false;recognition.interimResults=true;
+      let finalText="";
+      recognition.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=t;else interim+=t;}vTranscript.textContent="You: "+(finalText||interim);};
+      recognition.onerror=e=>{vStatus.textContent=e.error==="not-allowed"?"Microphone permission was denied.":"Speech recognition stopped: "+e.error;vStart.disabled=false;vStop.disabled=true;};
+      recognition.onend=()=>{vStart.disabled=false;vStop.disabled=true;if(finalText.trim())sendVoiceText(finalText);else if(vStatus.textContent==="Listening…")vStatus.textContent="No speech detected. Please try again or type a message.";};
+      recognition.start();vStart.disabled=true;vStop.disabled=false;vStatus.textContent="Listening…";
+    }catch(e){vStatus.textContent="Could not start speech recognition. Please try typing.";vStart.disabled=false;vStop.disabled=true;}
+  });
+  vStop.addEventListener("click",()=>{if(recognition)recognition.stop();vStatus.textContent="Finishing…";});
+\n  window.addEventListener("beforeunload",release);
 })();
