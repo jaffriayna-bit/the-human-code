@@ -4,11 +4,29 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#111827"><meta name="color-scheme" content="dark"><meta name="description" content="THE HUMAN CODE by Ayna Jaffri — a reflective exploration of everyday behavior patterns.">
 <title>THE HUMAN CODE — by Ayna Jaffri</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css"><style>.header-actions{display:flex;gap:8px;align-items:center}.auth-form{margin-top:22px}.auth-form label{display:block;font-weight:700;margin:12px 0 5px}.auth-form input{width:100%;padding:13px;border:1px solid var(--line);border-radius:10px;background:#0b1424;color:var(--text);margin-bottom:8px}.auth-form .primary{width:100%;margin-top:12px}.auth-form h2{margin:14px 0}</style>
 </head>
 <body>
-<header class="top"><a class="brand" href="#"><span class="mark">HC</span><span>THE HUMAN CODE<small>by Ayna Jaffri</small></span></a><button id="lang" class="ghost" type="button">Roman Urdu</button><a id="adminOpen" class="ghost" href="#adminPanel">Owner Login</a></header>
+<header class="top"><a class="brand" href="#"><span class="mark">HC</span><span>THE HUMAN CODE<small>by Ayna Jaffri</small></span></a><button id="lang" class="ghost" type="button">Roman Urdu</button><span class="header-actions"><button id="memberSignOut" class="ghost hidden" type="button">Log out</button><a id="adminOpen" class="ghost" href="#adminPanel">Owner Login</a></span></header>
 <main>
+
+<section id="authGate" class="panel" aria-live="polite">
+<p class="eyebrow">THE HUMAN CODE • MEMBER ACCESS</p><h1>Welcome.</h1>
+<p>Sign up for a free account or log in to continue to your reflection experience.</p>
+<div class="chips"><span>Free account</span><span>Private sign-in</span></div>
+<div class="quizfoot"><button id="showSignUp" class="primary" type="button">Sign Up</button><button id="showLogIn" class="ghost" type="button">Log In</button></div>
+<form id="publicSignUp" class="auth-form"><h2>Create your account</h2>
+<label for="memberSignUpEmail">Email</label><input id="memberSignUpEmail" type="email" autocomplete="email" required placeholder="you@example.com">
+<label for="memberSignUpPassword">Password</label><input id="memberSignUpPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters">
+<button id="memberSignUpSubmit" class="primary" type="submit">Create free account</button><p id="memberSignUpMessage" class="notice" role="status"></p></form>
+<form id="publicLogIn" class="auth-form hidden"><h2>Log in</h2>
+<label for="memberLogInEmail">Email</label><input id="memberLogInEmail" type="email" autocomplete="email" required placeholder="you@example.com">
+<label for="memberLogInPassword">Password</label><input id="memberLogInPassword" type="password" autocomplete="current-password" required placeholder="Your password">
+<button id="memberLogInSubmit" class="primary" type="submit">Log In</button><p id="memberLogInMessage" class="notice" role="status"></p></form>
+<p class="notice">Story content is sent to Groq AI only when you submit it with consent. This is a non-clinical reflection experience.</p>
+</section>
+<div id="appContent" class="hidden">
+
 <section id="intro" class="hero panel">
 <p class="eyebrow" id="heroEyebrow">BEHAVIOR • SELF-REFLECTION • AWARENESS</p>
 <h1 id="heroTitle">Understand patterns.<br><em>Discover perspectives.</em></h1>
@@ -153,9 +171,10 @@
 <div id="reportsList" class="admin-list"></div><h3 id="researchInsightsTitle">Question-wise research overview</h3><p id="researchInsightsNote" class="notice">Aggregated answer patterns from completed reflections with optional research consent only.</p><div id="researchInsights" class="admin-list"></div>
 <button id="adminLogout" class="ghost" type="button">Sign out</button></div>
 </section>
+</div>
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script><script src="story.js?v=20261216ai2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script><script src="auth.js?v=20261216auth1"></script><script src="story.js?v=20261216ai2"></script>
 <script>
 (function(){
  const button=document.getElementById("adminSignIn");
