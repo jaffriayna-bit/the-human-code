@@ -39,7 +39,7 @@
 <section id="storyDecoding" class="panel story-panel">
 <p class="eyebrow">STORY DECODING</p>
 <h2>Share your story. Explore your experience.</h2>
-<p>Choose how you want to describe an experience. This first version is a private on-screen draft interface; secure submission and AI interpretation are not active yet.</p>
+<p>Choose how you want to describe an experience. Your story is sent to Groq AI only after you submit with consent; it is not saved in the app database.</p>
 <div class="story-types" role="group" aria-label="Story type">
 <button class="story-type selected" type="button" data-story-type="written" aria-pressed="true"><strong>Write Your Story</strong><span>Share in your own words</span></button>
 <button class="story-type" type="button" data-story-type="voice" aria-pressed="false"><strong>Voice Your Story</strong><span>Record your experience</span></button>
@@ -57,9 +57,9 @@
 <audio id="storyAudioPreview" controls class="hidden"></audio>
 <p id="storyVoiceStatus" class="voice-status">Voice recording is only previewed in this browser. It is not uploaded.</p>
 </div>
-<label class="consent"><input id="storyPrivacyConfirm" type="checkbox" required><span>I understand this is a draft preview only. My story will not be submitted or saved by this form.</span></label>
-<button class="primary" id="storyPreviewButton" type="submit">Preview my story <span>→</span></button>
-<p id="storyDraftMessage" class="notice" role="status" aria-live="polite">AI analysis, secure story storage, and infographic generation will be connected in a later step after privacy and free-AI testing.</p>
+<label class="consent"><input id="storyPrivacyConfirm" type="checkbox" required><span>I consent to send my story or voice recording to Groq AI for transcription (if voice) and reflection. It will not be saved in THE HUMAN CODE database. The AI provider will process the content.</span></label>
+<button class="primary" id="storyPreviewButton" type="submit">Analyze my story <span>→</span></button>
+<p id="storyDraftMessage" class="notice" role="status" aria-live="polite">AI-generated reflection appears below. It is non-clinical and may be imperfect. Do not share passwords, contact details, or information you do not want processed by the AI provider.</p>
 <div id="storyDraftPreview" class="story-preview hidden" aria-live="polite"></div>
 </form>
 </section>
@@ -155,7 +155,7 @@
 </section>
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script><script src="story.js?v=20261216story1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script><script src="story.js?v=20261216ai2"></script>
 <script>
 (function(){
  const button=document.getElementById("adminSignIn");
