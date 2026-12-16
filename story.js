@@ -1,104 +1,17 @@
 (() => {
-  const form = document.getElementById("storyDraftForm");
-  if (!form) return;
-  const typeButtons = [...document.querySelectorAll(".story-type")];
-  const voiceTools = document.getElementById("storyVoiceTools");
-  const textArea = document.getElementById("storyText");
-  const message = document.getElementById("storyDraftMessage");
-  const preview = document.getElementById("storyDraftPreview");
-  const labels = {
-    written: "Write Your Story",
-    voice: "Voice Your Story",
-    life: "Life Experience",
-    emotional: "Emotional Experience",
-    relationship: "Relationship & Social Experience"
-  };
-  let selectedType = "written";
-  let recorder = null, stream = null, chunks = [], audioUrl = "";
-  let audioBlob = null;
-  const start = document.getElementById("storyRecordStart");
-  const stop = document.getElementById("storyRecordStop");
-  const clear = document.getElementById("storyAudioClear");
-  const audio = document.getElementById("storyAudioPreview");
-  const status = document.getElementById("storyVoiceStatus");
-  const release = () => { if(stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
-  typeButtons.forEach(button => button.addEventListener("click", () => {
-    selectedType = button.dataset.storyType;
-    typeButtons.forEach(item => {
-      const active = item === button;
-      item.classList.toggle("selected", active);
-      item.setAttribute("aria-pressed", String(active));
-    });
-    voiceTools.classList.toggle("hidden", selectedType !== "voice");
-    if (selectedType === "voice") textArea.placeholder = "You can add notes here alongside your voice recording.";
-    else textArea.placeholder = "Start wherever it feels comfortable. Share only what you choose.";
-  }));
-  start.addEventListener("click", async () => {
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      status.textContent = "Voice recording is not supported in this browser.";
-      return;
-    }
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({audio:true});
-      chunks = [];
-      recorder = new MediaRecorder(stream);
-      recorder.addEventListener("dataavailable", event => { if(event.data.size) chunks.push(event.data); });
-      recorder.addEventListener("stop", () => {
-        audioBlob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
-        if(audioUrl) URL.revokeObjectURL(audioUrl);
-        audioUrl = URL.createObjectURL(audioBlob);
-        audio.src = audioUrl;
-        audio.classList.remove("hidden");
-        clear.disabled = false;
-        status.textContent = "Recording ready for local preview. It has not been uploaded.";
-        release();
-        start.disabled = false;
-        stop.disabled = true;
-      });
-      recorder.start();
-      start.disabled = true;
-      stop.disabled = false;
-      status.textContent = "Recording… Select Stop when finished.";
-    } catch(error) {
-      status.textContent = error.name === "NotAllowedError" ? "Microphone permission was not granted." : "Could not start recording.";
-      release();
-    }
-  });
-  stop.addEventListener("click", () => {
-    if(recorder?.state === "recording") recorder.stop();
-  });
-  clear.addEventListener("click", () => {
-    audio.pause(); audio.removeAttribute("src"); audio.classList.add("hidden");
-    if(audioUrl) URL.revokeObjectURL(audioUrl);
-    audioUrl = ""; audioBlob = null; clear.disabled = true;
-    status.textContent = "Local recording preview removed.";
-  });
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    const story = textArea.value.trim();
-    if(!story && !audioBlob) {
-      message.textContent = "Please write your story or add a voice recording first.";
-      return;
-    }
-    if(!document.getElementById("storyPrivacyConfirm").checked) {
-      message.textContent = "Please confirm that you understand this is a draft preview only.";
-      return;
-    }
-    preview.replaceChildren();
-    const heading = document.createElement("h3");
-    heading.textContent = "Your story draft";
-    const kind = document.createElement("p");
-    kind.textContent = "Category: " + labels[selectedType];
-    const body = document.createElement("p");
-    body.textContent = story || "Voice recording attached for local preview.";
-    preview.append(heading, kind, body);
-    if(audioBlob) {
-      const note = document.createElement("p");
-      note.textContent = "A voice recording is available in the local preview above.";
-      preview.append(note);
-    }
-    preview.classList.remove("hidden");
-    message.textContent = "Preview only: this story has not been uploaded, saved, or analyzed by AI.";
-  });
-  window.addEventListener("beforeunload", release);
+  const form=document.getElementById("storyDraftForm"); if(!form)return;
+  const buttons=[...document.querySelectorAll(".story-type")], voiceTools=document.getElementById("storyVoiceTools");
+  const textArea=document.getElementById("storyText"), message=document.getElementById("storyDraftMessage"), preview=document.getElementById("storyDraftPreview");
+  const labels={written:"Write Your Story",voice:"Voice Your Story",life:"Life Experience",emotional:"Emotional Experience",relationship:"Relationship & Social Experience"};
+  let selected="written",recorder=null,stream=null,chunks=[],audioBlob=null,audioUrl="";
+  const start=document.getElementById("storyRecordStart"),stop=document.getElementById("storyRecordStop"),clear=document.getElementById("storyAudioClear"),audio=document.getElementById("storyAudioPreview"),status=document.getElementById("storyVoiceStatus"),submit=document.getElementById("storyPreviewButton");
+  const release=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;};
+  buttons.forEach(b=>b.addEventListener("click",()=>{selected=b.dataset.storyType;buttons.forEach(x=>{const on=x===b;x.classList.toggle("selected",on);x.setAttribute("aria-pressed",String(on));});voiceTools.classList.toggle("hidden",selected!=="voice");}));
+  start.addEventListener("click",async()=>{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status.textContent="Voice recording is not supported in this browser.";return;}try{stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];recorder=new MediaRecorder(stream);recorder.addEventListener("dataavailable",e=>{if(e.data.size)chunks.push(e.data);});recorder.addEventListener("stop",()=>{audioBlob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(audioBlob);audio.src=audioUrl;audio.classList.remove("hidden");clear.disabled=false;status.textContent="Recording ready. It will be sent only when you submit with consent.";release();start.disabled=false;stop.disabled=true;});recorder.start();start.disabled=true;stop.disabled=false;status.textContent="Recording…";}catch(e){status.textContent=e.name==="NotAllowedError"?"Microphone permission was not granted.":"Could not start recording.";release();}});
+  stop.addEventListener("click",()=>{if(recorder?.state==="recording")recorder.stop();});
+  clear.addEventListener("click",()=>{audio.pause();audio.removeAttribute("src");audio.classList.add("hidden");if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl="";audioBlob=null;clear.disabled=true;status.textContent="Recording removed."});
+  const toBase64=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]||"");r.onerror=reject;r.readAsDataURL(blob);});
+  const section=(heading,items,fmt)=>{if(!Array.isArray(items)||!items.length)return;const sec=document.createElement("section"),h=document.createElement("h3"),ul=document.createElement("ul");h.textContent=heading;sec.append(h);items.forEach(v=>{const li=document.createElement("li");li.textContent=fmt?fmt(v):String(v);ul.append(li);});sec.append(ul);preview.append(sec);};
+  form.addEventListener("submit",async e=>{e.preventDefault();const story=textArea.value.trim(),consent=document.getElementById("storyPrivacyConfirm").checked;if(!story&&!audioBlob){message.textContent="Please write your story or add a voice recording first.";return;}if(!consent){message.textContent="Please confirm consent before submitting.";return;}if(story.length>12000||(audioBlob&&audioBlob.size>6*1024*1024)){message.textContent="Please shorten the story or voice recording (under 6 MB).";return;}submit.disabled=true;submit.textContent="Analyzing…";message.textContent="Your story is being processed for AI reflection.";preview.classList.add("hidden");try{const payload={action:"story_decode",category:labels[selected],title:document.getElementById("storyTitle").value.trim(),story};if(audioBlob){payload.audio_base64=await toBase64(audioBlob);payload.audio_mime_type=audioBlob.type||"audio/webm";}const response=await fetch("https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api",{method:"POST",headers:{"Content-Type":"application/json","apikey":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds"},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Analysis could not be completed.");const data=result.analysis||{};preview.replaceChildren();const h=document.createElement("h3");h.textContent="Your Story Reflection";const p=document.createElement("p");p.textContent=data.overview||"Your reflection is ready.";preview.append(h,p);section("Experience timeline",data.events,x=>[x.stage,x.detail].filter(Boolean).join(" — "));section("Emotions mentioned",data.emotions);section("Possible behavior patterns",data.possible_patterns,x=>[x.pattern,x.evidence?"Evidence: "+x.evidence:""].filter(Boolean).join(" — "));section("Strengths",data.strengths);section("Areas to reflect on",data.reflection_areas);section("Key takeaways",data.takeaways);const note=document.createElement("p");note.className="notice";note.textContent=data.gentle_note||"This is a non-clinical reflection, not a diagnosis.";preview.append(note);preview.classList.remove("hidden");message.textContent=result.notice||"Analysis complete. Story is not saved in the app database.";}catch(err){message.textContent=err.message||"Something went wrong. Please try again.";}finally{submit.disabled=false;submit.innerHTML="Analyze my story <span>→</span>";}});
+  window.addEventListener("beforeunload",release);
 })();
