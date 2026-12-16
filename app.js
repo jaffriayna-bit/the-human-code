@@ -1,6 +1,6 @@
 const API = "https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api";
 const SUPABASE_URL = "https://ebygvxayxgugnbplqbnt.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds";
+const SUPABASE_ANON_KEY = "sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo";
 const timeoutFetch = async (input, init = {}) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
@@ -634,7 +634,7 @@ $("staffInviteForm").addEventListener("submit",async(e)=>{
 $("adminLogout").addEventListener("click",async()=>{await authClient.auth.signOut();$("adminDashboard").classList.add("hidden");$("adminLogin").classList.remove("hidden");$("adminPassword").value="";});
 
 function tr(key){return copy[lang][key]||copy.en[key]}
-async function api(payload){const response=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds","Authorization":"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25icGxxYm50Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTczNTYsImV4cCI6MjExMTE5MzM1Nn0.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||tr("failed"));return data}
+async function api(payload){const response=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo","Authorization":"Bearer sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||tr("failed"));return data}
 function show(id){["intro","quiz","result"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
 function setLanguage(){
  $("lang").textContent=lang==="en"?"English":"Roman Urdu";
