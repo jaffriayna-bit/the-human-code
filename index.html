@@ -35,6 +35,35 @@
 <button id="restart" class="primary">Start again ↻</button>
 </section>
 
+
+<section id="storyDecoding" class="panel story-panel">
+<p class="eyebrow">STORY DECODING</p>
+<h2>Share your story. Explore your experience.</h2>
+<p>Choose how you want to describe an experience. This first version is a private on-screen draft interface; secure submission and AI interpretation are not active yet.</p>
+<div class="story-types" role="group" aria-label="Story type">
+<button class="story-type selected" type="button" data-story-type="written" aria-pressed="true"><strong>Write Your Story</strong><span>Share in your own words</span></button>
+<button class="story-type" type="button" data-story-type="voice" aria-pressed="false"><strong>Voice Your Story</strong><span>Record your experience</span></button>
+<button class="story-type" type="button" data-story-type="life" aria-pressed="false"><strong>Life Experience</strong><span>An important life event</span></button>
+<button class="story-type" type="button" data-story-type="emotional" aria-pressed="false"><strong>Emotional Experience</strong><span>Describe what you felt</span></button>
+<button class="story-type" type="button" data-story-type="relationship" aria-pressed="false"><strong>Relationship &amp; Social Experience</strong><span>Interactions and relationships</span></button>
+</div>
+<form id="storyDraftForm">
+<label for="storyTitle">Story title (optional)</label>
+<input id="storyTitle" type="text" maxlength="100" placeholder="Give your experience a short title">
+<label for="storyText">Your story</label>
+<textarea id="storyText" rows="7" maxlength="12000" placeholder="Start wherever it feels comfortable. Share only what you choose." required></textarea>
+<div class="story-voice-tools hidden" id="storyVoiceTools">
+<div class="quizfoot"><button id="storyRecordStart" class="ghost" type="button">Record voice</button><button id="storyRecordStop" class="ghost" type="button" disabled>Stop recording</button><button id="storyAudioClear" class="ghost" type="button" disabled>Remove recording</button></div>
+<audio id="storyAudioPreview" controls class="hidden"></audio>
+<p id="storyVoiceStatus" class="voice-status">Voice recording is only previewed in this browser. It is not uploaded.</p>
+</div>
+<label class="consent"><input id="storyPrivacyConfirm" type="checkbox" required><span>I understand this is a draft preview only. My story will not be submitted or saved by this form.</span></label>
+<button class="primary" id="storyPreviewButton" type="submit">Preview my story <span>→</span></button>
+<p id="storyDraftMessage" class="notice" role="status" aria-live="polite">AI analysis, secure story storage, and infographic generation will be connected in a later step after privacy and free-AI testing.</p>
+<div id="storyDraftPreview" class="story-preview hidden" aria-live="polite"></div>
+</form>
+</section>
+
 <section id="premiumPayment" class="panel">
 <p class="eyebrow">PREMIUM EXPERIENCE</p>
 <h2>THE HUMAN CODE — Premium Report</h2>
@@ -126,7 +155,7 @@
 </section>
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script><script src="story.js?v=20261216story1"></script>
 <script>
 (function(){
  const button=document.getElementById("adminSignIn");
