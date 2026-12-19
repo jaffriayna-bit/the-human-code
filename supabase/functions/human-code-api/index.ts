@@ -504,7 +504,10 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         update.payment_confirmed_at = new Date().toISOString();
         if (sessionInstructions) update.session_instructions = sessionInstructions;
       }
-      if (status === "conversation_completed" && sessionInstructions) update.session_instructions = sessionInstructions;
+      if (status === "conversation_completed") {
+        update.conversation_completed_at = new Date().toISOString();
+        if (sessionInstructions) update.session_instructions = sessionInstructions;
+      }
       const { error: updateError } = await db.from("question_requests").update(update).eq("id", id);
       if (updateError) throw updateError;
       return json({ updated: true, status });
