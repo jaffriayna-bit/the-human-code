@@ -387,9 +387,9 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         if (storagePaths.some((path) => {
           if (!path || path.includes("..") || path.startsWith("/") || path.split("/").length !== 2) return true;
           const [folder, filename] = path.split("/");
-          if (folder === recordId) return !/^[0-9a-f-]{36}\\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
+          if (folder === recordId) return !/^[0-9a-f-]{36}\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
           return folder !== "question-inbox" ||
-            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
         })) {
           return json({ error: "Stored audio path failed the safety check; nothing was deleted." }, 409);
         }
