@@ -384,8 +384,11 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         if (voiceError) throw voiceError;
         storagePaths = [...(request.question_audio_path ? [request.question_audio_path] : []),
           ...(voiceRows ?? []).map((row: any) => String(row.storage_path))];
-        if (storagePaths.some((path) => !path || path.includes("..") || path.startsWith("/") ||
-            path.split("/").length !== 2 || path.split("/")[0] !== recordId)) {
+        if (storagePaths.some((path) => {
+          if (!path || path.includes("..") || path.startsWith("/") || path.split("/").length !== 2) return true;
+          const folder = path.split("/")[0];
+          return folder !== recordId && folder !== "question-inbox";
+        })) {
           return json({ error: "Stored audio path failed the safety check; nothing was deleted." }, 409);
         }
         relatedCounts.voice_messages = (voiceRows ?? []).length;
