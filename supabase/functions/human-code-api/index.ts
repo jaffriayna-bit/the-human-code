@@ -386,8 +386,10 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
           ...(voiceRows ?? []).map((row: any) => String(row.storage_path))];
         if (storagePaths.some((path) => {
           if (!path || path.includes("..") || path.startsWith("/") || path.split("/").length !== 2) return true;
-          const folder = path.split("/")[0];
-          return folder !== recordId && folder !== "question-inbox";
+          const [folder, filename] = path.split("/");
+          if (folder === recordId) return !/^[0-9a-f-]{36}\\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
+          return folder !== "question-inbox" ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
         })) {
           return json({ error: "Stored audio path failed the safety check; nothing was deleted." }, 409);
         }
@@ -421,22 +423,35 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
           message: "Preview only. No records or files were changed." });
       }
 
-      // Storage objects are removed before parent rows. Any Storage error stops
-      // the operation so a retry can safely finish without orphaning the DB row.
+      // Record the authorized request before destructive work. If later work fails,
+      // the audit row remains visible as requested rather than losing the trail.
+      const { data: auditRow, error: auditStartError } = await db.from("privacy_deletion_audit")
+        .insert({ record_type: recordType, record_id: recordId, outcome: "requested",
+          actor_user_id: adminUser.id, details: "Owner-authorized deletion started." })
+        .select("id").single();
+      if (auditStartError) throw auditStartError;
+
+      // Storage objects are removed before parent rows because DB cascades do
+      // not remove objects from Supabase Storage.
       if (storagePaths.length) {
         const { error: storageError } = await db.storage.from(voiceBucket).remove(storagePaths);
-        if (storageError) throw storageError;
+        if (storageError) {
+          await db.from("privacy_deletion_audit").update({ outcome: "failed",
+            details: "Storage removal failed; parent row was retained." }).eq("id", auditRow.id);
+          throw storageError;
+        }
       }
       const table = recordType === "scan" ? "scans" : "question_requests";
       const { error: deleteError } = await db.from(table).delete().eq("id", recordId);
-      if (deleteError) throw deleteError;
-      const { error: auditError } = await db.from("privacy_deletion_audit").insert({
-        record_type: recordType, record_id: recordId, outcome: "deleted",
-        actor_user_id: adminUser.id, details: "Owner-authorized deletion completed."
-      });
-      if (auditError) throw auditError;
-      return json({ deleted: true, record_type: recordType, related_counts: relatedCounts,
-        storage_objects_removed: storagePaths.length });
+      if (deleteError) {
+        await db.from("privacy_deletion_audit").update({ outcome: "failed",
+          details: "Storage cleanup ran or was empty; database deletion failed." }).eq("id", auditRow.id);
+        throw deleteError;
+      }
+      const { error: auditFinishError } = await db.from("privacy_deletion_audit")
+        .update({ outcome: "deleted", details: "Owner-authorized deletion completed." }).eq("id", auditRow.id);
+      return json({ deleted: true, audit_updated: !auditFinishError, record_type: recordType,
+        related_counts: relatedCounts, storage_objects_removed: storagePaths.length });
     }
 
     if (action === "admin_question_list") {
