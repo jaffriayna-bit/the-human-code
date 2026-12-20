@@ -428,7 +428,8 @@ function setupVoiceComposer(root,config){
    const p={mime_type:mime,duration_seconds:duration};if(config.owner)p.request_id=config.requestId;else p.lookup_token=config.token;
    const prep=config.owner?await adminApi({action:"admin_voice_prepare",...p}):await api({action:"voice_prepare",...p});
    const {error}=await authClient.storage.from(VOICE_BUCKET).uploadToSignedUrl(prep.path,prep.token,blob,{contentType:mime,upsert:false});if(error)throw error;
-   const data={storage_path:prep.path,mime_type:mime,duration_seconds:duration};if(config.owner)data.request_id=config.requestId;else data.lookup_token=config.token;
+   if(!prep.lease_id)throw new Error("Voice upload lease missing. Please try recording again.");
+   const data={storage_path:prep.path,lease_id:prep.lease_id,mime_type:mime,duration_seconds:duration};if(config.owner)data.request_id=config.requestId;else data.lookup_token=config.token;
    if(config.owner)await adminApi({action:"admin_voice_commit",...data});else await api({action:"voice_commit",...data});
    status.textContent="Voice message sent.";
    await renderVoiceList(config.listRoot,config.owner?"admin_voice_list":"voice_list",config.owner?{request_id:config.requestId}:{lookup_token:config.token});
