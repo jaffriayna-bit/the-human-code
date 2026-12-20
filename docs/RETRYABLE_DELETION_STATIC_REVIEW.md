@@ -133,3 +133,22 @@ The multiple-permissive-SELECT warning is confirmed: an authenticated owner matc
 - If the post-conflict lookup itself fails, the response explicitly reports that both the job creation and lookup need owner review.
 - This is a source-level safeguard only. Fault-injection/runtime tests are still required to validate behavior under actual database failures.
 - The job processor writes the audit outcome before marking the job `deleted`; if the final job update fails after audit says deleted, the job remains in `storage_removed` and a retry will re-run idempotent Storage checks and parent deletion, then reconcile the audit again. Confirm this behavior against actual FK and Storage semantics in staging.
+
+
+### Repeatable source-level regression checks — 2026-12-20
+
+Nine source/migration assertions were executed against the current branch files:
+
+1. Owner-only guard present for retention actions — PASS.
+2. Explicit confirmation required for deletion — PASS.
+3. Explicit confirmation required for retry — PASS.
+4. Retry loads the persisted job — PASS.
+5. Partial unique index for unfinished jobs — PASS.
+6. RLS enabled on deletion-job table — PASS.
+7. Direct table access revoked from anon/authenticated roles — PASS.
+8. Audit failure persistence is surfaced in the response — PASS.
+9. Completed retry includes audit reconciliation — PASS.
+
+Result: **9/9 source-level assertions passed**.
+
+These checks inspect source text and migration definitions only. They do not execute the SQL migration, call the Edge Function, test Storage, or prove concurrency/crash behavior. Runtime integration and fault-injection tests remain release blockers.
