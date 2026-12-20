@@ -373,7 +373,17 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         .eq("id", jobId).maybeSingle();
       if (jobError) throw jobError;
       if (!job) return json({ error: "Deletion job not found." }, 404);
-      if (job.state === "deleted") return json({ deleted: true, already_completed: true, job_id: job.id, state: job.state });
+      if (job.state === "deleted") {
+        // A prior attempt may have committed the job but failed to persist the
+        // audit outcome. Reconcile the audit on every repeated status/retry call.
+        const { error: auditRepairError } = await db.from("privacy_deletion_audit")
+          .update({ outcome: "deleted", details: "Owner-authorized deletion completed." })
+          .eq("id", job.audit_id);
+        if (auditRepairError) return json({ error: "Deletion is complete, but its audit record still needs reconciliation.",
+          job_id: job.id, state: "deleted", audit_reconciliation_required: true }, 502);
+        return json({ deleted: true, already_completed: true, audit_reconciled: true,
+          job_id: job.id, state: job.state });
+      }
 
       const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
       const { data: claimed, error: claimError } = await db.from("privacy_deletion_jobs")
@@ -427,15 +437,17 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         return json({ job_id: job.id, state: phase });
       } catch (jobFailure) {
         const safeMessage = String((jobFailure as Error)?.message ?? "Deletion step failed.").slice(0, 300);
-        await db.from("privacy_deletion_jobs").update({
+        const { error: jobPersistError } = await db.from("privacy_deletion_jobs").update({
           is_processing: false, processing_started_at: null, last_error: safeMessage,
           updated_at: new Date().toISOString()
         }).eq("id", job.id);
-        await db.from("privacy_deletion_audit").update({
+        const { error: auditPersistError } = await db.from("privacy_deletion_audit").update({
           outcome: "failed", details: safeMessage
         }).eq("id", job.audit_id);
-        return json({ error: "Deletion did not finish. The job is saved and can be retried by the owner.",
-          job_id: job.id, state: currentPhase, message: safeMessage }, 502);
+        return json({ error: "Deletion did not finish. Owner review and retry may be required.",
+          job_id: job.id, state: currentPhase, message: safeMessage,
+          job_state_saved: !jobPersistError, audit_state_saved: !auditPersistError,
+          recovery_required: Boolean(jobPersistError || auditPersistError) }, 502);
       }
     };
     if (action === "admin_retention_preview" || action === "admin_retention_delete") {
