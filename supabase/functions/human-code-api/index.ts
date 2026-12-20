@@ -385,12 +385,13 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (claimError) throw claimError;
       if (!claimed) return json({ error: "This deletion job is already being processed. Try again shortly." }, 409);
 
+      let currentPhase = claimed.state;
       try {
         const paths = Array.isArray(claimed.storage_paths) ? claimed.storage_paths.map((p: unknown) => String(p)) : [];
         if (paths.some((path: string) => !safeStoragePath(path, claimed.record_id))) {
           throw new Error("Stored deletion job contains an unsafe audio path.");
         }
-        let phase = claimed.state;
+        let phase = currentPhase;
         if (phase === "pending_storage") {
           // Check existence first so a retry after a crash between Storage removal
           // and state persistence safely skips objects already removed.
@@ -408,6 +409,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
             .update({ state: "storage_removed", updated_at: new Date().toISOString() }).eq("id", job.id);
           if (phaseError) throw phaseError;
           phase = "storage_removed";
+          currentPhase = phase;
         }
         if (phase === "storage_removed") {
           const table = claimed.record_type === "scan" ? "scans" : "question_requests";
@@ -433,11 +435,9 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
           outcome: "failed", details: safeMessage
         }).eq("id", job.audit_id);
         return json({ error: "Deletion did not finish. The job is saved and can be retried by the owner.",
-          job_id: job.id, state: phaseForError(claimed.state), message: safeMessage }, 502);
+          job_id: job.id, state: currentPhase, message: safeMessage }, 502);
       }
     };
-    const phaseForError = (state: string) => state === "storage_removed" ? "storage_removed" : "pending_storage";
-
     if (action === "admin_retention_preview" || action === "admin_retention_delete") {
       if (adminRole !== "owner") return json({ error: "Only the owner can manage deletion requests." }, 403);
       const recordType = String(body?.record_type ?? "");
