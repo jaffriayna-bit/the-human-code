@@ -480,11 +480,35 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
             }
           }
           if (claimed.record_type === "question_request") {
-            const { data: remaining, error: remainingError } = await db.storage.from(voiceBucket)
-              .list(String(claimed.record_id), { limit: 100, offset: 0 });
-            if (remainingError) throw new Error("Final Storage reconciliation failed.");
-            if ((remaining ?? []).some((item: any) => item?.name && item.name !== ".emptyFolderPlaceholder")) {
-              throw new Error("Storage still contains request audio objects; retry reconciliation before deleting the database row.");
+            // Second full paginated inventory catches objects that appeared during
+            // the first pass. Remove any residual object, then require a third
+            // complete inventory to be empty before advancing the job.
+            const folder = String(claimed.record_id);
+            const secondPass: string[] = [];
+            for (let offset = 0; ; offset += 100) {
+              const { data: page, error: remainingError } = await db.storage.from(voiceBucket)
+                .list(folder, { limit: 100, offset, sortBy: { column: "name", order: "asc" } });
+              if (remainingError) throw new Error("Second Storage reconciliation failed.");
+              for (const item of page ?? []) {
+                if (item?.name && item.name !== ".emptyFolderPlaceholder") secondPass.push(folder + "/" + String(item.name));
+              }
+              if (!page || page.length < 100) break;
+            }
+            if (secondPass.some((path) => !safeStoragePath(path, claimed.record_id))) {
+              throw new Error("Second Storage inventory contained an unsafe path.");
+            }
+            for (const path of secondPass) {
+              const { error: removeError } = await db.storage.from(voiceBucket).remove([path]);
+              if (removeError) throw new Error("Second-pass Storage removal failed.");
+            }
+            for (let offset = 0; ; offset += 100) {
+              const { data: page, error: finalError } = await db.storage.from(voiceBucket)
+                .list(folder, { limit: 100, offset, sortBy: { column: "name", order: "asc" } });
+              if (finalError) throw new Error("Final Storage reconciliation failed.");
+              if ((page ?? []).some((item: any) => item?.name && item.name !== ".emptyFolderPlaceholder")) {
+                throw new Error("Storage still contains request audio objects; retry reconciliation before deleting the database row.");
+              }
+              if (!page || page.length < 100) break;
             }
           }
           const { error: phaseError } = await db.from("privacy_deletion_jobs")
