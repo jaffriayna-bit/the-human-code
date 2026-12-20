@@ -203,3 +203,20 @@ A follow-up scan of every direct write to `question_requests`, `voice_messages`,
 - External Daily room creation cannot be rolled back by a Postgres transaction. If the DB finalize step fails after room creation, explicitly delete/expire the orphan room or record a retryable cleanup task. Do not leave external rooms untracked.
 
 The current write-path inventory now includes: voice prepare/commit, client/owner text-message sends, owner question status updates, and client/owner live call start. All must be covered by the same deletion coordination policy.
+
+
+## 12. Draft migration artifact
+
+A dependent draft migration has been added:
+
+`supabase/migrations/20261221_atomic_request_write_leases.sql`
+
+It currently defines:
+- Request deletion marker and deletion-job `not_before` field.
+- `waiting_upload_expiry` job state.
+- Private write-lease table for voice uploads and call-start operations.
+- Service-role-only RPCs for voice lease issuance, voice commit, text message send, call-start lease/finalization, deletion claim, and serialized owner status transition.
+- Active paid conversations are blocked from deletion by the claim RPC.
+- RPC EXECUTE privileges are revoked from PUBLIC/anon/authenticated and granted to service_role.
+
+This is a draft artifact only. It has not been applied, compiled by PostgreSQL, or exercised with concurrent transactions. The Edge Function still needs to call these RPCs; current direct-write paths remain unchanged until that work is completed and reviewed.
