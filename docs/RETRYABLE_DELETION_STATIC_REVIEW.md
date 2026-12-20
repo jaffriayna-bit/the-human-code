@@ -77,3 +77,30 @@ No production migration was applied, no Edge Function was deployed, no cleanup s
 - Verify and disclose third-party processors and data flows in the public privacy notice.
 - Staging runtime tests for Storage, FK cascades, concurrency, crash recovery, and audit-write failures.
 - Owner approval of retention periods and historical completed-record handling.
+
+
+### Detailed `user_roles` policy inspection — read-only
+
+The live database was inspected using read-only catalog queries. No policies, grants, functions, or settings were changed.
+
+- RLS is enabled on `public.user_roles`; FORCE RLS is not enabled.
+- The only two policies are:
+  - `owner can manage roles`: `authenticated`, command `ALL`, both USING and WITH CHECK require `private.current_app_role() = 'owner'`.
+  - `users can read own role`: `authenticated`, command `SELECT`, USING requires `user_id = auth.uid()`.
+- The table has CRUD table grants for `authenticated`, but RLS still governs which rows/actions are permitted. No table grants were found for `anon` or `PUBLIC`.
+- `private.current_app_role()` is SQL, STABLE, SECURITY DEFINER, owned by `postgres`, and uses an empty search_path. Its body only selects the active role for `auth.uid()` from `public.user_roles`.
+- Function EXECUTE is granted to `authenticated`; the privilege check returned false for `anon` and `service_role`.
+- Current role distribution query returned one active `owner` row and no other role rows.
+
+#### Interpretation and caution
+
+The Supabase advisor warning is consistent with Supabase anonymous Auth users receiving the `authenticated` database role: such a user may satisfy the `users can read own role` policy for their own row, but the inspected policy does not grant them access to other users' rows or permission to manage roles. The owner policy still requires the caller's active app role to be `owner`. This is a limited self-row exposure, not evidence from these checks of anonymous owner access or role escalation.
+
+The multiple-permissive-SELECT warning is confirmed: an authenticated owner matches both SELECT policies. This is redundant policy evaluation for owners, not by itself proof of unauthorized access. Consider consolidating policies only after regression tests.
+
+#### Recommended next checks (no changes made)
+
+- Verify whether anonymous Auth sign-ins are intentionally enabled; if not needed, consider disabling them in a separately approved settings change.
+- Test the policy matrix with synthetic accounts: anonymous Auth user, ordinary authenticated user, owner, and future staff account.
+- Confirm the owner role-management UI and backend remain owner-only.
+- Consider whether the authenticated user needs direct table SELECT at all; do not revoke grants until the app's role bootstrap and owner workflows are tested.
