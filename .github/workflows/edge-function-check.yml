@@ -1,0 +1,29 @@
+name: Edge Function type check
+
+on:
+  push:
+    branches:
+      - retention-deletion-plan
+    paths:
+      - "supabase/functions/human-code-api/**"
+      - ".github/workflows/edge-function-check.yml"
+  pull_request:
+    paths:
+      - "supabase/functions/human-code-api/**"
+      - ".github/workflows/edge-function-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Human Code Edge Function
+        run: deno check supabase/functions/human-code-api/index.ts
