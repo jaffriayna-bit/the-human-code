@@ -114,3 +114,13 @@ The multiple-permissive-SELECT warning is confirmed: an authenticated owner matc
 - Live catalog inspection confirms `user_roles.user_id` is the primary key, so a user cannot have duplicate role rows. The role CHECK constraint permits only `owner` and `staff`.
 - A synthetic-account owner/staff/ordinary-user access test matrix and privacy-retention decision record were added to `docs/RETENTION_DELETION_TEST_PLAN.md`.
 - These are source/catalog checks and test preparation only. No synthetic test accounts were created and no live access-control test requests were run.
+
+
+### Anonymous Auth usage/configuration check — read-only
+
+- The inspected frontend authentication files (`auth.js`, `app.js`, and the owner login block in `index.html`) use email/password sign-up and sign-in. No `signInAnonymously()` call or anonymous-session flow was found in those inspected files.
+- A read-only aggregate query of `auth.users` returned two email-provider accounts and zero anonymous accounts at the time of inspection.
+- This does **not** prove the Supabase Dashboard's **Enable Anonymous Sign-Ins** toggle is disabled. The available project connector did not expose the Auth configuration value, so the toggle remains unverified.
+- Current security advisor still reports the anonymous-access policy warning and leaked-password protection disabled. Do not treat zero existing anonymous accounts as proof that anonymous sign-in cannot be created in future.
+- Recommendation: verify the Auth → Providers → Anonymous Sign-Ins toggle directly in the Supabase Dashboard. If the app does not need anonymous sessions, the owner can decide whether to disable it in a separately approved settings change. Do not change it as part of this review.
+- Supabase documentation confirms anonymous Auth users use the Postgres `authenticated` role, unlike requests made with the public anon key. Therefore the policy warning should be evaluated against the actual Auth toggle and the RLS policy expressions, not conflated with public anon-key access.
