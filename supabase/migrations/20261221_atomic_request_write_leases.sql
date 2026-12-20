@@ -356,6 +356,7 @@ declare
   v_audit_id uuid;
   v_job_id uuid;
   v_not_before timestamptz;
+  v_storage_paths jsonb := '[]'::jsonb;
 begin
   select q.status, q.deletion_requested_at
     into v_status, v_deletion_requested_at
@@ -379,6 +380,20 @@ begin
       and l.committed_at is null
       and l.expires_at > now();
 
+  -- Parent is locked and deletion marker is not yet set, so all RPC-mediated
+  -- commits have completed or will be rejected after this transaction commits.
+  select coalesce(jsonb_agg(paths.storage_path), '[]'::jsonb)
+    into v_storage_paths
+    from (
+      select q.question_audio_path as storage_path
+        from public.question_requests q
+        where q.id = p_request_id and q.question_audio_path is not null
+      union
+      select vm.storage_path
+        from public.voice_messages vm
+        where vm.request_id = p_request_id
+    ) as paths;
+
   insert into public.privacy_deletion_audit(record_type, record_id, outcome, actor_user_id, details)
     values ('question_request', p_request_id, 'requested', p_requested_by,
       'Owner-authorized deletion claimed; waiting for request write leases when applicable.')
@@ -386,7 +401,9 @@ begin
 
   insert into public.privacy_deletion_jobs(record_type, record_id, storage_paths, state,
       audit_id, requested_by, not_before)
-    values ('question_request', p_request_id, '[]'::jsonb, 'pending_storage',
+    values ('question_request', p_request_id, v_storage_paths,
+      case when v_not_before is not null and v_not_before > now()
+        then 'waiting_upload_expiry' else 'pending_storage' end,
       v_audit_id, p_requested_by, v_not_before)
     returning id into v_job_id;
 
