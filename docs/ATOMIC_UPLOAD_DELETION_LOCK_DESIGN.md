@@ -149,3 +149,44 @@ The rollout must be staged and observed. Do not assume all old tokens disappeare
 ## 10. Decision
 
 This design is a proposal, not an implementation. The current branch still has the race described above. Do not merge or deploy the deletion workflow until the design is implemented, reviewed, and verified in staging.
+
+
+## 11. Exact current Edge Function integration points (verified against branch source)
+
+The following names are the actual action names in `supabase/functions/human-code-api/index.ts`. Use these exact integration points; earlier shorthand names such as `voice_upload_prepare` are not current action names.
+
+| Current action/helper | Required coordination |
+|---|---|
+| `voice_prepare` | Acquire an upload lease before creating a signed URL |
+| `admin_voice_prepare` | Same lease flow; retain owner-only authorization |
+| `voice_commit` | Verify Storage object, then commit lease + `voice_messages` row atomically |
+| `admin_voice_commit` | Same atomic commit flow; retain owner-only authorization |
+| `conversation_message_send` | Serialize client message insert with deletion claim |
+| `admin_conversation_message_send` | Serialize owner message insert with deletion claim; retain owner-only authorization |
+| `admin_question_update` | Lock parent row and reject status changes after deletion marker |
+| `admin_retention_preview` / `admin_retention_delete` | Preview remains read-only; delete must atomically claim parent and create job/audit |
+| `admin_retention_retry` | Respect `waiting_upload_expiry`; do not remove Storage before `not_before` |
+| `admin_retention_job_status` | Return waiting state and `not_before` without exposing signed tokens |
+| `question_voice_prepare` | Separate pre-request `question-inbox/` upload; it has no parent request row yet and is not covered by a request-scoped lease |
+
+### Implementation constraints from current source
+
+- The shared helper is currently named `prepareVoiceUpload`; it creates the signed URL after generating a request-scoped path.
+- The shared helper `commitVoiceUpload` currently verifies object existence and inserts `voice_messages` directly. Replace the insert with the lease-aware commit RPC; do not leave a direct insert fallback.
+- The client and owner text-message actions currently insert directly into `conversation_messages`. Both must use a common transaction/RPC or the deletion marker can race with text writes.
+- `admin_question_update` currently reads and updates status in separate statements. It must use the same parent-row serialization, otherwise it could transition a request while deletion is being claimed.
+- The existing deletion branch currently reads the parent and voice paths, then creates the audit row and deletion job in separate requests. Replace this with one transaction/RPC that locks the parent, checks status, creates audit + job, and sets the deletion marker together. If any insert fails, the whole transaction must roll back.
+- `question_voice_prepare` creates a signed URL under `question-inbox/` before a request exists. Keep it separate; `question_submit` must continue validating the uploaded object before attaching it to a request. Test the submit-vs-cleanup lifecycle separately.
+
+### Recommended implementation order
+
+1. Draft the schema and RPC migration only; do not apply it.
+2. Review SQL function privileges, transaction rollback, RLS, constraints, and lock order.
+3. Update the four voice prepare/commit actions and helpers to use the RPCs.
+4. Update both message-send actions and `admin_question_update` to use the same lock.
+5. Change deletion creation to the atomic claim RPC and add the waiting state.
+6. Add Deno unit tests with a mocked Supabase client plus local Postgres concurrency tests.
+7. Run local integration tests, then staging tests only if an approved free/paid environment is available.
+8. Keep PR draft until every race and rollback test passes.
+
+This exact-source mapping was added after inspecting the current branch. It does not mean these code changes have been implemented.
