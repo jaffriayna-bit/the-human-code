@@ -415,6 +415,209 @@ begin
 end;
 $$;
 
+-- Pre-request voice uploads need their own lease because question_requests
+-- does not exist yet when question_voice_prepare issues a signed URL.
+create table if not exists public.question_inbox_upload_leases (
+  id uuid primary key default gen_random_uuid(),
+  storage_path text not null unique,
+  mime_type text not null check (mime_type in ('audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-wav')),
+  duration_seconds integer not null check (duration_seconds between 1 and 300),
+  issued_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  attached_request_id uuid null references public.question_requests(id) on delete set null,
+  created_at timestamptz not null default now(),
+  constraint question_inbox_upload_path_check check (
+    storage_path ~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\\.(webm|ogg|mp4|mp3|wav)
+revoke all on function public.begin_question_inbox_upload(text, text, integer) from public, anon, authenticated;
+revoke all on function public.submit_question_request_with_audio(text, text, text, integer, text, text, uuid) from public, anon, authenticated;
+grant execute on function public.begin_question_inbox_upload(text, text, integer) to service_role;
+grant execute on function public.submit_question_request_with_audio(text, text, text, integer, text, text, uuid) to service_role;
+
+revoke all on function public.update_question_request_status(uuid, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.update_question_request_status(uuid, text, text, text, text) to service_role;
+
+revoke all on function public.begin_question_voice_upload(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) from public, anon, authenticated;
+revoke all on function public.send_question_conversation_message(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.begin_question_call_start(uuid) from public, anon, authenticated;
+revoke all on function public.finish_question_call_start(uuid, uuid, text, text, text) from public, anon, authenticated;
+revoke all on function public.claim_question_request_deletion(uuid, uuid) from public, anon, authenticated;
+
+grant execute on function public.begin_question_voice_upload(uuid, text, text) to service_role;
+grant execute on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) to service_role;
+grant execute on function public.send_question_conversation_message(uuid, text, text) to service_role;
+grant execute on function public.begin_question_call_start(uuid) to service_role;
+grant execute on function public.finish_question_call_start(uuid, uuid, text, text, text) to service_role;
+grant execute on function public.claim_question_request_deletion(uuid, uuid) to service_role;
+
+commit;
+
+-- Important implementation follow-ups:
+-- 1. Update the Edge Function to call these RPCs; direct write fallbacks must be removed.
+-- 2. The deletion worker must check jobs.not_before before touching Storage,
+--    then collect a fresh paginated Storage inventory and reconcile it twice.
+-- 3. Route admin_question_update through update_question_request_status; it
+--    locks the parent and rejects status changes after deletion is claimed.
+-- 4. Deploy guarded upload issuance before enabling deletion; wait out legacy
+--    signed URLs issued by the old code (at least two hours plus margin).
+-- 5. External Daily rooms need compensating cleanup if room creation succeeds
+--    but finish_question_call_start fails.
+-- 6. This migration depends on the two earlier draft migrations and has not
+--    been applied or runtime-tested.
+
+  )
+);
+
+create index if not exists question_inbox_upload_leases_expiry_idx
+  on public.question_inbox_upload_leases(expires_at)
+  where attached_request_id is null;
+
+alter table public.question_inbox_upload_leases enable row level security;
+revoke all on table public.question_inbox_upload_leases from public, anon, authenticated;
+grant all on table public.question_inbox_upload_leases to service_role;
+
+-- Register an inbox lease before creating the signed upload URL.
+create or replace function public.begin_question_inbox_upload(
+  p_storage_path text,
+  p_mime_type text,
+  p_duration_seconds integer
+)
+returns table(lease_id uuid, expires_at timestamptz)
+language plpgsql
+security invoker
+set search_path = ''
+as $
+declare
+  v_expiry timestamptz := now() + interval '2 hours 5 minutes';
+  v_lease_id uuid;
+begin
+  if p_mime_type not in ('audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-wav')
+     or p_duration_seconds < 1 or p_duration_seconds > 300 then
+    raise exception 'invalid voice upload metadata';
+  end if;
+  if p_storage_path !~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\\.(webm|ogg|mp4|mp3|wav)
+revoke all on function public.update_question_request_status(uuid, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.update_question_request_status(uuid, text, text, text, text) to service_role;
+
+revoke all on function public.begin_question_voice_upload(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) from public, anon, authenticated;
+revoke all on function public.send_question_conversation_message(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.begin_question_call_start(uuid) from public, anon, authenticated;
+revoke all on function public.finish_question_call_start(uuid, uuid, text, text, text) from public, anon, authenticated;
+revoke all on function public.claim_question_request_deletion(uuid, uuid) from public, anon, authenticated;
+
+grant execute on function public.begin_question_voice_upload(uuid, text, text) to service_role;
+grant execute on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) to service_role;
+grant execute on function public.send_question_conversation_message(uuid, text, text) to service_role;
+grant execute on function public.begin_question_call_start(uuid) to service_role;
+grant execute on function public.finish_question_call_start(uuid, uuid, text, text, text) to service_role;
+grant execute on function public.claim_question_request_deletion(uuid, uuid) to service_role;
+
+commit;
+
+-- Important implementation follow-ups:
+-- 1. Update the Edge Function to call these RPCs; direct write fallbacks must be removed.
+-- 2. The deletion worker must check jobs.not_before before touching Storage,
+--    then collect a fresh paginated Storage inventory and reconcile it twice.
+-- 3. Route admin_question_update through update_question_request_status; it
+--    locks the parent and rejects status changes after deletion is claimed.
+-- 4. Deploy guarded upload issuance before enabling deletion; wait out legacy
+--    signed URLs issued by the old code (at least two hours plus margin).
+-- 5. External Daily rooms need compensating cleanup if room creation succeeds
+--    but finish_question_call_start fails.
+-- 6. This migration depends on the two earlier draft migrations and has not
+--    been applied or runtime-tested.
+ then
+    raise exception 'invalid inbox storage path';
+  end if;
+
+  insert into public.question_inbox_upload_leases(storage_path, mime_type, duration_seconds, expires_at)
+    values (p_storage_path, p_mime_type, p_duration_seconds, v_expiry)
+    returning id into v_lease_id;
+
+  return query select v_lease_id, v_expiry;
+end;
+$;
+
+-- Attach the exact pre-request upload lease and create the request atomically.
+-- The copied request-scoped lease remains uncommitted until signed-URL expiry,
+-- so a later deletion waits even if the initial audio was already attached.
+create or replace function public.submit_question_request_with_audio(
+  p_question text,
+  p_audio_path text,
+  p_audio_mime_type text,
+  p_audio_duration_seconds integer,
+  p_language text,
+  p_preferred_session_mode text,
+  p_upload_lease_id uuid
+)
+returns table(request_id uuid, lookup_token uuid, created_at timestamptz)
+language plpgsql
+security invoker
+set search_path = ''
+as $
+declare
+  v_request public.question_requests%rowtype;
+  v_lease public.question_inbox_upload_leases%rowtype;
+begin
+  if length(coalesce(p_question, '')) > 3000
+     or (length(trim(coalesce(p_question, ''))) < 10 and p_audio_path is null) then
+    raise exception 'question text is invalid';
+  end if;
+  if p_language not in ('en', 'ur')
+     or p_preferred_session_mode not in ('audio_call', 'voice_messages') then
+    raise exception 'question preferences are invalid';
+  end if;
+
+  if p_audio_path is not null then
+    if p_upload_lease_id is null or p_audio_mime_type is null
+       or p_audio_duration_seconds is null then
+      raise exception 'voice upload lease and metadata are required';
+    end if;
+
+    select * into v_lease
+      from public.question_inbox_upload_leases l
+      where l.id = p_upload_lease_id
+      for update;
+
+    if not found or v_lease.attached_request_id is not null
+       or v_lease.storage_path <> p_audio_path
+       or v_lease.mime_type <> p_audio_mime_type
+       or v_lease.duration_seconds <> p_audio_duration_seconds
+       or v_lease.expires_at <= now() then
+      raise exception 'voice upload lease is invalid, expired, or already attached';
+    end if;
+  elsif p_upload_lease_id is not null or p_audio_mime_type is not null
+        or p_audio_duration_seconds is not null then
+    raise exception 'unexpected voice upload metadata';
+  end if;
+
+  insert into public.question_requests(
+    question, question_audio_path, question_audio_mime_type,
+    question_audio_duration_seconds, language, preferred_session_mode
+  ) values (
+    coalesce(nullif(trim(p_question), ''), 'Voice question attached'),
+    p_audio_path, p_audio_mime_type, p_audio_duration_seconds,
+    p_language, p_preferred_session_mode
+  )
+  returning * into v_request;
+
+  if p_audio_path is not null then
+    update public.question_inbox_upload_leases
+      set attached_request_id = v_request.id
+      where id = p_upload_lease_id;
+
+    insert into public.question_request_write_leases(
+      request_id, lease_type, storage_path, sender, expires_at
+    ) values (
+      v_request.id, 'voice_upload', p_audio_path, 'client', v_lease.expires_at
+    );
+  end if;
+
+  return query select v_request.id, v_request.lookup_token, v_request.created_at;
+end;
+$;
+
 -- All RPCs are callable only by the trusted Edge Function service role.
 revoke all on function public.update_question_request_status(uuid, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.update_question_request_status(uuid, text, text, text, text) to service_role;
