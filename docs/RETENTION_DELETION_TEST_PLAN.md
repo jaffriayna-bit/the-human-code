@@ -120,3 +120,17 @@ Before changing `privacy.html`, verify the live data flow and provider contracts
 | New upload after path snapshot | Attempt voice upload after deletion has captured its storage paths | Upload is rejected by server-side deletion state; no orphaned object remains |
 
 **Release blocker:** Current code snapshots Storage paths before job creation but does not share a database-enforced claim with voice upload/commit. A server-side atomic state/lock or RPC is required before relying on the saved path list.
+## Atomic upload/deletion design follow-up
+
+Design proposal: `docs/ATOMIC_UPLOAD_DELETION_LOCK_DESIGN.md`.
+
+Implementation order once separately approved:
+1. Add request deletion marker and upload lease schema in a new draft migration.
+2. Add service-role-only RPCs for lease creation, upload commit, and deletion claim; use a consistent parent-row lock order.
+3. Update every request-scoped upload/commit and message-write path to use the RPC/state barrier.
+4. Deploy guarded upload issuance/commit before enabling deletion; wait out the maximum lifetime of legacy signed upload URLs plus safety margin.
+5. Add a deletion waiting state and retryable worker that inventories Storage only after lease expiry; paginate listings and perform final reconciliation.
+6. Run the parallel prepare/delete, commit/delete, pre-issued URL, expiry, message-write, Storage-failure, and rollback tests in local/staging.
+7. Only then consider merge/deployment approval.
+
+Do not implement by adding only an `is_deleting` frontend flag or by locking the row only inside the deletion Edge Function. Every server write path must share the same database-enforced lock.
