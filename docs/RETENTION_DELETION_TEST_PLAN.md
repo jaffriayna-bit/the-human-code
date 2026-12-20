@@ -107,3 +107,16 @@ Before changing `privacy.html`, verify the live data flow and provider contracts
 - Confirm normal email/password members, owner, and future staff still work as expected.
 - If anonymous sign-in is disabled, confirm normal email/password signup/login still works; do not assume disabling anonymous sign-in changes the public anon API key behavior.
 - Record evidence and date. Do not store test credentials or tokens in the repository.
+
+## Additional concurrency tests — required before staging release
+
+| Case | Setup / action | Expected result |
+|---|---|---|
+| Upload prepare races with deletion | Start voice prepare while owner deletion claims the same request | Exactly one operation wins; once deletion is claimed, no new upload URL is issued |
+| Previously issued upload URL | Obtain signed upload URL, then start deletion, then attempt upload and commit | Deletion accounts for the already-issued URL; no untracked orphan object remains |
+| Voice commit races with deletion | Commit an uploaded object while owner deletion begins | Database claim/lock serializes operations; committed path is included in deletion job or commit is rejected |
+| Active paid conversation deletion | Owner attempts deletion while request is payment_confirmed | Deletion is blocked until conversation is explicitly closed or a reviewed emergency path is used |
+| Malformed processing lock | Job has is_processing=true and processing_started_at=NULL | Job is recoverable or rejected by a database constraint; never stuck indefinitely |
+| New upload after path snapshot | Attempt voice upload after deletion has captured its storage paths | Upload is rejected by server-side deletion state; no orphaned object remains |
+
+**Release blocker:** Current code snapshots Storage paths before job creation but does not share a database-enforced claim with voice upload/commit. A server-side atomic state/lock or RPC is required before relying on the saved path list.
