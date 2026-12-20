@@ -25,13 +25,22 @@ The following source-level checks passed:
 - Completed job retry is idempotently short-circuited.
 - Retry requires explicit confirmation.
 - Client-supplied Storage paths are not accepted by retry.
+- A partial unique index permits only one unfinished job per record type/record ID.
+- The delete endpoint checks for an existing unfinished job and returns its ID/state instead of creating another.
+- If two requests race after the pre-check, the unique index prevents the second insert; the endpoint looks up and returns the existing job.
+
+## Automated type check
+
+- GitHub Actions run `50637946264` completed successfully.
+- Job `deno-check` and step `Type-check Human Code Edge Function` both completed with `success`.
+- Command: `deno check supabase/functions/human-code-api/index.ts`.
 
 ## Not verified
 
-- TypeScript/Deno compilation.
+- Supabase schema migration execution.
 - Supabase schema migration execution.
 - Actual Storage list/remove semantics and consistency.
-- Concurrent execution and stale-lock recovery under real load.
+- Concurrent execution and stale-lock recovery under real load (the unique index is a database-level safeguard, but runtime race behavior still needs staging verification).
 - Foreign-key cascade behavior.
 - Runtime behavior when audit/job state updates fail.
 - Authentication and owner/staff behavior with real test accounts.
