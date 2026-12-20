@@ -599,30 +599,12 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!["approved", "rejected", "payment_confirmed", "conversation_completed"].includes(status)) {
         return json({ error: "Choose a valid review status." }, 400);
       }
-      const { data: current, error: currentError } = await db.from("question_requests")
-        .select("id,status").eq("id", id).maybeSingle();
-      if (currentError) throw currentError;
-      if (!current) return json({ error: "Question request not found." }, 404);
-      const allowed = (current.status === "pending_review" && ["approved", "rejected"].includes(status)) ||
-        (current.status === "approved" && status === "payment_confirmed") ||
-        (current.status === "payment_confirmed" && status === "conversation_completed");
-      if (!allowed) return json({ error: "This status change is not allowed." }, 409);
-      const update: Record<string, unknown> = { status, updated_at: new Date().toISOString() };
-      if (status === "approved" || status === "rejected") {
-        update.reviewed_at = new Date().toISOString();
-        update.review_note = note || null;
-      }
-      if (status === "approved") update.payment_instructions = instructions || null;
-      if (status === "payment_confirmed") {
-        update.payment_confirmed_at = new Date().toISOString();
-        if (sessionInstructions) update.session_instructions = sessionInstructions;
-      }
-      if (status === "conversation_completed") {
-        update.conversation_completed_at = new Date().toISOString();
-        if (sessionInstructions) update.session_instructions = sessionInstructions;
-      }
-      const { error: updateError } = await db.from("question_requests").update(update).eq("id", id);
+      const { data: updated, error: updateError } = await db.rpc("update_question_request_status", {
+        p_request_id: id, p_status: status, p_review_note: note || null,
+        p_payment_instructions: instructions || null, p_session_instructions: sessionInstructions || null,
+      });
       if (updateError) throw updateError;
+      if (!updated) return json({ error: "This status change is not allowed or deletion has already been claimed." }, 409);
       return json({ updated: true, status });
     }
 
@@ -792,11 +774,17 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!voiceMimeExtensions[mime]) return json({ error: "This audio format is not supported on this device." }, 400);
       if (!Number.isInteger(duration) || duration < 1 || duration > 300) return json({ error: "Voice messages must be between 1 second and 5 minutes." }, 400);
       const path = request.id + "/" + crypto.randomUUID() + "." + voiceMimeExtensions[mime];
+      const { data: leaseRows, error: leaseError } = await db.rpc("begin_question_voice_upload", {
+        p_request_id: request.id, p_storage_path: path, p_sender: sender,
+      });
+      if (leaseError) throw leaseError;
+      const lease = Array.isArray(leaseRows) ? leaseRows[0] : leaseRows;
+      if (!lease?.lease_id) throw new Error("Could not create the voice upload lease.");
       const { data, error } = await db.storage.from(voiceBucket).createSignedUploadUrl(path);
       if (error) throw error;
-      return json({ path, token: data.token, sender, expires_in: 7200 });
+      return json({ path, token: data.token, sender, lease_id: lease.lease_id, expires_in: 7200 });
     };
-    const commitVoiceUpload = async (request: any, path: string, mime: string, duration: number, sender: string) => {
+    const commitVoiceUpload = async (request: any, path: string, leaseId: string, mime: string, duration: number, sender: string) => {
       if (!request || request.status !== "payment_confirmed") {
         return json({ error: "This private conversation is not currently accepting voice messages." }, 403);
       }
@@ -811,15 +799,15 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!(files ?? []).some((file: any) => file.name === filename)) {
         return json({ error: "The audio upload was not found. Please try again." }, 404);
       }
-      const { data: existing, error: existingError } = await db.from("voice_messages")
-        .select("id").eq("storage_path", path).maybeSingle();
-      if (existingError) throw existingError;
-      if (existing) return json({ saved: true, id: existing.id });
-      const { data, error } = await db.from("voice_messages").insert({
-        request_id: request.id, sender, storage_path: path, mime_type: mime, duration_seconds: duration,
-      }).select("id,request_id,sender,mime_type,duration_seconds,created_at,storage_path").single();
+      if (!validUuid(leaseId)) return json({ error: "A valid voice upload lease is required. Please record and upload again." }, 400);
+      const { data, error } = await db.rpc("commit_question_voice_upload", {
+        p_request_id: request.id, p_lease_id: leaseId, p_storage_path: path,
+        p_sender: sender, p_mime_type: mime, p_duration_seconds: duration,
+      });
       if (error) throw error;
-      return json({ saved: true, id: data.id });
+      const messageId = typeof data === "string" ? data : Array.isArray(data) ? data[0] : data;
+      if (!messageId) throw new Error("Voice upload commit did not return a message ID.");
+      return json({ saved: true, id: messageId });
     };
     const signedVoiceMessages = async (requestId: string) => {
       const { data, error } = await db.from("voice_messages")
@@ -855,9 +843,11 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       const message = String(body?.message ?? "").trim();
       if (!request || request.status !== "payment_confirmed") return json({ error: "The private conversation is not active." }, 403);
       if (!message || message.length > 3000) return json({ error: "Write a message up to 3000 characters." }, 400);
-      const { error } = await db.from("conversation_messages").insert({ request_id: request.id, sender: "client", message });
+      const { data: messageId, error } = await db.rpc("send_question_conversation_message", {
+        p_request_id: request.id, p_sender: "client", p_message: message,
+      });
       if (error) throw error;
-      return json({ sent: true });
+      return json({ sent: true, id: messageId });
     }
     if (action === "conversation_message_list") {
       const request = await findVoiceRequestByToken(String(body?.lookup_token ?? ""));
@@ -873,9 +863,11 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       const message = String(body?.message ?? "").trim();
       if (!request || request.status !== "payment_confirmed") return json({ error: "The private conversation is not active." }, 403);
       if (!message || message.length > 3000) return json({ error: "Write a message up to 3000 characters." }, 400);
-      const { error } = await db.from("conversation_messages").insert({ request_id: request.id, sender: "owner", message });
+      const { data: messageId, error } = await db.rpc("send_question_conversation_message", {
+        p_request_id: request.id, p_sender: "owner", p_message: message,
+      });
       if (error) throw error;
-      return json({ sent: true });
+      return json({ sent: true, id: messageId });
     }
     if (action === "admin_conversation_message_list") {
       if (adminRole !== "owner") return json({ error: "Only the owner can access private messages." }, 403);
@@ -893,7 +885,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
     }
     if (action === "voice_commit") {
       const request = await findVoiceRequestByToken(String(body?.lookup_token ?? ""));
-      return await commitVoiceUpload(request, String(body?.storage_path ?? ""), String(body?.mime_type ?? ""),
+      return await commitVoiceUpload(request, String(body?.storage_path ?? ""), String(body?.lease_id ?? ""), String(body?.mime_type ?? ""),
         Number(body?.duration_seconds), "client");
     }
     if (action === "voice_list") {
@@ -909,7 +901,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
     if (action === "admin_voice_commit") {
       if (adminRole !== "owner") return json({ error: "Only the owner can send a voice reply." }, 403);
       const request = await findVoiceRequestById(String(body?.request_id ?? ""));
-      return await commitVoiceUpload(request, String(body?.storage_path ?? ""), String(body?.mime_type ?? ""),
+      return await commitVoiceUpload(request, String(body?.storage_path ?? ""), String(body?.lease_id ?? ""), String(body?.mime_type ?? ""),
         Number(body?.duration_seconds), "owner");
     }
     if (action === "admin_voice_list") {
