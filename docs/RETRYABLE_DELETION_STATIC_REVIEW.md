@@ -22,7 +22,9 @@ The following source-level checks passed:
 - Retry reads stored paths from the job record.
 - Existence check occurs before each Storage removal.
 - Database deletion resumes from `storage_removed`.
-- Completed job retry is idempotently short-circuited.
+- Completed job retry reconciles the linked audit outcome before returning an already-completed response.
+- If audit reconciliation fails, the response explicitly reports that the deletion is complete but audit reconciliation remains required.
+- Failure handling checks whether job and audit failure metadata were persisted and exposes boolean persistence results plus a recovery-required flag.
 - Retry requires explicit confirmation.
 - Client-supplied Storage paths are not accepted by retry.
 - A partial unique index permits only one unfinished job per record type/record ID.
@@ -42,7 +44,7 @@ The following source-level checks passed:
 - Actual Storage list/remove semantics and consistency.
 - Concurrent execution and stale-lock recovery under real load (the unique index is a database-level safeguard, but runtime race behavior still needs staging verification).
 - Foreign-key cascade behavior.
-- Runtime behavior when audit/job state updates fail.
+- Runtime behavior when audit/job state updates fail; source now exposes persistence failures and retries audit reconciliation for completed jobs, but these paths still require staging fault-injection tests.
 - Authentication and owner/staff behavior with real test accounts.
 
 ## Important limitations
