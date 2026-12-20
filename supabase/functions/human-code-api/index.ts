@@ -951,9 +951,16 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         return json({ error: "Record a voice question up to 5 minutes in a supported format." }, 400);
       }
       const path = "question-inbox/" + crypto.randomUUID() + "." + voiceMimeExtensions[mime];
+      const { data: leaseRows, error: leaseError } = await db.rpc("begin_question_inbox_upload", {
+        p_storage_path: path, p_mime_type: mime, p_duration_seconds: duration,
+      });
+      if (leaseError) throw leaseError;
+      const lease = Array.isArray(leaseRows) ? leaseRows[0] : leaseRows;
+      if (!lease?.lease_id) throw new Error("Could not create the initial voice upload lease.");
       const { data, error } = await db.storage.from(voiceBucket).createSignedUploadUrl(path);
       if (error) throw error;
-      return json({ path, token: data.token, mime_type: mime, duration_seconds: duration });
+      return json({ path, token: data.token, lease_id: lease.lease_id,
+        mime_type: mime, duration_seconds: duration, expires_at: lease.expires_at });
     }
 
     if (action === "conversation_message_send") {
@@ -1037,29 +1044,51 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       const audioPath = String(body?.question_audio_path ?? "");
       const audioMime = String(body?.question_audio_mime_type ?? "");
       const audioDuration = Number(body?.question_audio_duration_seconds ?? 0);
+      const uploadLeaseId = String(body?.question_audio_lease_id ?? "");
       const language = body?.language === "ur" ? "ur" : "en";
       const preferredSessionMode = body?.preferred_session_mode === "voice_messages" ? "voice_messages" : "audio_call";
       if (question.length > 3000 || (question.length < 10 && !audioPath)) {
         return json({ error: "Write at least 10 characters or attach a voice question." }, 400);
       }
       if (audioPath) {
-        if (!audioPath.startsWith("question-inbox/") || audioPath.includes("..") ||
-            !voiceMimeExtensions[audioMime] || !Number.isInteger(audioDuration) || audioDuration < 1 || audioDuration > 300) {
-          return json({ error: "The voice question details are invalid." }, 400);
+        if (!/^question-inbox\/[0-9a-f-]{36}\.(webm|ogg|mp4|mp3|wav)$/i.test(audioPath) ||
+            !voiceMimeExtensions[audioMime] || !Number.isInteger(audioDuration) || audioDuration < 1 || audioDuration > 300 ||
+            !validUuid(uploadLeaseId)) {
+          return json({ error: "The voice question details or upload lease are invalid." }, 400);
         }
         const filename = audioPath.split("/")[1];
-        const { data: files, error: listError } = await db.storage.from(voiceBucket).list("question-inbox", { search: filename, limit: 5 });
+        const { data: files, error: listError } = await db.storage.from(voiceBucket)
+          .list("question-inbox", { search: filename, limit: 5 });
         if (listError) throw listError;
-        if (!(files ?? []).some((file: any) => file.name === filename)) return json({ error: "Voice upload was not found. Please record it again." }, 404);
+        if (!(files ?? []).some((file: any) => file.name === filename)) {
+          return json({ error: "Voice upload was not found. Please record it again." }, 404);
+        }
+      } else if (uploadLeaseId) {
+        return json({ error: "Unexpected voice upload lease." }, 400);
       }
-      const { data: request, error } = await db.from("question_requests")
-        .insert({ question: question || "Voice question attached", question_audio_path: audioPath || null,
-          question_audio_mime_type: audioPath ? audioMime : null, question_audio_duration_seconds: audioPath ? audioDuration : null,
-          language, preferred_session_mode: preferredSessionMode })
-        .select("id,lookup_token,created_at")
-        .single();
-      if (error) throw error;
-      return json({ submitted: true, request_id: request.id, lookup_token: request.lookup_token, created_at: request.created_at });
+
+      const { data: rows, error } = await db.rpc("submit_question_request_with_audio", {
+        p_question: question,
+        p_audio_path: audioPath || null,
+        p_audio_mime_type: audioPath ? audioMime : null,
+        p_audio_duration_seconds: audioPath ? audioDuration : null,
+        p_language: language,
+        p_preferred_session_mode: preferredSessionMode,
+        p_upload_lease_id: audioPath ? uploadLeaseId : null,
+      });
+      if (error) {
+        const message = String(error.message ?? "");
+        if (/lease is invalid|expired|already attached/i.test(message)) {
+          return json({ error: "This voice upload has expired or was already submitted. Please record and upload it again." }, 409);
+        }
+        throw error;
+      }
+      const request = Array.isArray(rows) ? rows[0] : rows;
+      if (!request?.request_id || !request?.lookup_token) {
+        throw new Error("Question submission did not return its tracking details.");
+      }
+      return json({ submitted: true, request_id: request.request_id,
+        lookup_token: request.lookup_token, created_at: request.created_at });
     }
 
     if (action === "question_status") {
