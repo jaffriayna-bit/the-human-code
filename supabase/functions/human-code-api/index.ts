@@ -375,7 +375,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!job) return json({ error: "Deletion job not found." }, 404);
       if (job.state === "deleted") {
         // A prior attempt may have committed the job but failed to persist the
-        // audit outcome. Reconcile the audit on every repeated status/retry call.
+        // audit outcome. Reconcile the audit on every repeated retry call.
         const { error: auditRepairError } = await db.from("privacy_deletion_audit")
           .update({ outcome: "deleted", details: "Owner-authorized deletion completed." })
           .eq("id", job.audit_id);
