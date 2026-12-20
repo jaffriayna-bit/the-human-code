@@ -167,3 +167,11 @@ A further source-level review found a release-blocking race that is not covered 
 A smaller lock-recovery edge case also needs explicit handling: the claim predicate recovers a stale processing_started_at, but a malformed row with is_processing=true and processing_started_at IS NULL would not match either current claim condition. Add an explicit null-timestamp recovery branch or enforce a database constraint that makes this state impossible.
 
 No code or production settings were changed for these findings. They are documented as blockers pending a reviewed design.
+### Atomic upload/deletion design prepared — 2026-12-20
+
+- Added `docs/ATOMIC_UPLOAD_DELETION_LOCK_DESIGN.md` as a design-only proposal.
+- The proposal uses a shared parent-row transaction lock for upload lease creation, upload commit, and deletion claim.
+- It explicitly accounts for signed upload URLs that remain valid for two hours, existing URLs during rollout, active paid-session handling, and a final paginated Storage inventory/reconciliation pass.
+- It proposes a waiting state rather than holding an Edge Function open while signed URLs expire.
+- It includes text-message/child-row write paths and a same-order row-locking rule.
+- No application code, SQL migration, production database, Storage object, or project setting was changed. The race remains open until implementation and staging verification.
