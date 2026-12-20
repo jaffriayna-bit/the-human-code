@@ -192,3 +192,22 @@ Added `supabase/migrations/20261221_atomic_request_write_leases.sql`. Ten source
 10. Design document maps current direct-write integration points.
 
 **Scope limitation:** These are textual assertions over the draft SQL and design only. PostgreSQL has not compiled or executed this migration; RPC grants, lock behavior, transaction rollback, schema compatibility, and concurrency remain unverified. The Edge Function still uses its old direct-write paths and has not yet been updated to call these RPCs. Do not apply the migration or enable deletion until that integration and local concurrency tests are complete.
+
+
+### Edge integration preparation — 2026-12-20
+
+A further review confirmed the current Edge Function still uses direct database writes for voice-message insertion, conversation-message insertion, call-session creation, owner request status updates, and deletion-job creation. These paths have **not** yet been switched to the new RPCs.
+
+One migration-level improvement was made: the atomic deletion-claim RPC now snapshots the request's question-audio path and committed voice-message paths while holding the parent-row lock, and records a waiting state when an uncommitted lease has a future expiry.
+
+**Still unresolved before Edge integration can be considered complete:**
+- Voice prepare must call the lease RPC before signed URL creation and return the lease ID to the client.
+- Voice commit must receive/verify that lease ID and call the commit RPC; existing frontend payload compatibility must be checked.
+- Call start must acquire a lease before Daily room creation and finalize through the RPC, with compensating cleanup if finalization fails.
+- Both text-message actions and owner status update must use their corresponding RPCs.
+- The deletion action must use the atomic claim RPC instead of the current separate audit/job inserts.
+- The deletion worker must enforce `not_before`, use a fresh paginated Storage inventory, perform final reconciliation, and recover waiting jobs safely.
+- Legacy signed URLs issued before guarded deployment need a rollout grace period.
+- The migration has not been applied or compiled against PostgreSQL. All integration remains draft-only.
+
+No production function, migration, or database was deployed or changed.
