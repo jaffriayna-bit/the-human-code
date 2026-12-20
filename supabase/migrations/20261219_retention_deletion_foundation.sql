@@ -37,7 +37,7 @@ alter table public.privacy_deletion_audit enable row level security;
 
 -- Explicitly deny direct client access. The Edge Function's service role
 -- performs owner-authorized operations after checking the caller's JWT/role.
-revoke all on table public.privacy_deletion_audit from anon, authenticated;
+revoke all on table public.privacy_deletion_audit from public, anon, authenticated;
 grant all on table public.privacy_deletion_audit to service_role;
 
 commit;
