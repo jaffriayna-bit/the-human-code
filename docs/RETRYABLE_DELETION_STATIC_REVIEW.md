@@ -40,7 +40,6 @@ The following source-level checks passed:
 ## Not verified
 
 - Supabase schema migration execution.
-- Supabase schema migration execution.
 - Actual Storage list/remove semantics and consistency.
 - Concurrent execution and stale-lock recovery under real load (the unique index is a database-level safeguard, but runtime race behavior still needs staging verification).
 - Foreign-key cascade behavior.
@@ -56,3 +55,25 @@ The job and audit tables intentionally retain limited metadata after record dele
 ## Safety status
 
 No production migration was applied, no Edge Function was deployed, no cleanup schedule was enabled, and no production data was changed or deleted.
+
+
+## Additional privacy and project security review — 2026-12-20
+
+### Retention and privacy notice
+- The owner status transition to `conversation_completed` sets `conversation_completed_at`; this supports future retention calculations for newly completed conversations.
+- Existing completed requests are not backfilled with guessed timestamps. The migration correctly leaves the new timestamp NULL until an owner-reviewed historical decision is made.
+- The public `privacy.html` still states that a specific retention period and self-service deletion workflow have not been published. It also does not name all third-party processors or describe their data-processing roles. Do not silently change this public notice until the owner approves actual retention periods and processor disclosures are verified.
+- The deletion audit and job tables retain metadata after the user record is deleted. Their retention period and lawful basis remain an owner decision.
+
+### Current Supabase advisor warnings (read-only check)
+- `public.user_roles` has RLS policies flagged for anonymous access, including `owner can manage roles` and `users can read own role`. Review the exact policy expressions and grants; do not assume the warning proves unauthenticated role escalation.
+- Leaked password protection is disabled in Supabase Auth.
+- `public.user_roles` has multiple permissive authenticated SELECT policies, flagged as a performance/policy-maintenance warning.
+- No settings or policies were changed as part of this review.
+
+### Remaining release blockers
+- Review and, if appropriate, tighten the `user_roles` policies after inspecting their exact SQL and intended access model.
+- Owner decision and implementation for deletion-job/audit metadata retention.
+- Verify and disclose third-party processors and data flows in the public privacy notice.
+- Staging runtime tests for Storage, FK cascades, concurrency, crash recovery, and audit-write failures.
+- Owner approval of retention periods and historical completed-record handling.
