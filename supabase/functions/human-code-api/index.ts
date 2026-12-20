@@ -395,7 +395,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
     };
     const processDeletionJob = async (jobId: string) => {
       const { data: job, error: jobError } = await db.from("privacy_deletion_jobs")
-        .select("id,record_type,record_id,storage_paths,state,attempt_count,audit_id,is_processing")
+        .select("id,record_type,record_id,storage_paths,state,not_before,attempt_count,audit_id,is_processing")
         .eq("id", jobId).maybeSingle();
       if (jobError) throw jobError;
       if (!job) return json({ error: "Deletion job not found." }, 404);
@@ -428,6 +428,24 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
           throw new Error("Stored deletion job contains an unsafe audio path.");
         }
         let phase = currentPhase;
+        if (phase === "waiting_upload_expiry") {
+          const notBefore = claimed.not_before ? new Date(claimed.not_before).getTime() : Number.NaN;
+          if (!Number.isFinite(notBefore)) throw new Error("Deletion wait deadline is missing or invalid.");
+          if (Date.now() < notBefore) {
+            const { error: releaseError } = await db.from("privacy_deletion_jobs").update({
+              is_processing: false, processing_started_at: null, updated_at: new Date().toISOString(),
+            }).eq("id", job.id);
+            if (releaseError) throw releaseError;
+            return json({ job_id: job.id, state: "waiting_upload_expiry", not_before: claimed.not_before,
+              message: "An issued upload URL may still be active. Retry after the stated time." }, 202);
+          }
+          const { error: readyError } = await db.from("privacy_deletion_jobs").update({
+            state: "pending_storage", updated_at: new Date().toISOString(),
+          }).eq("id", job.id);
+          if (readyError) throw readyError;
+          phase = "pending_storage";
+          currentPhase = phase;
+        }
         if (phase === "pending_storage") {
           // Check existence first so a retry after a crash between Storage removal
           // and state persistence safely skips objects already removed.
@@ -529,7 +547,30 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         storage_objects: storagePaths.length, related_counts: relatedCounts,
         message: "Preview only. No records or files were changed." });
 
-      // Reuse an existing unfinished job instead of creating a parallel deletion.
+      // Request deletion must atomically claim the parent, create audit/job rows,
+      // and record any active upload-lease expiry in one database transaction.
+      if (recordType === "question_request") {
+        const { data: claimRows, error: claimError } = await db.rpc("claim_question_request_deletion", {
+          p_request_id: recordId, p_requested_by: adminUser.id,
+        });
+        if (claimError) {
+          const message = String(claimError.message ?? "");
+          if (/active paid conversation/i.test(message)) return json({
+            error: "This paid conversation must be completed before deletion can proceed.",
+          }, 409);
+          if (/already been claimed/i.test(message)) return json({
+            error: "Deletion has already been claimed for this request. Check its existing job status.",
+          }, 409);
+          if (/not found/i.test(message)) return json({ error: "Record not found." }, 404);
+          throw claimError;
+        }
+        const claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
+        if (!claim?.job_id) throw new Error("Atomic deletion claim did not return a job ID.");
+        return await processDeletionJob(claim.job_id);
+      }
+
+      // Scan deletion retains the existing owner-confirmed workflow pending a
+      // separate scan-specific transactional claim design.
       const { data: existingJob, error: existingJobError } = await db.from("privacy_deletion_jobs")
         .select("id,state,is_processing,attempt_count,last_error")
         .eq("record_type", recordType).eq("record_id", recordId).neq("state", "deleted")
