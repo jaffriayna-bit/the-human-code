@@ -1,0 +1,151 @@
+# Atomic voice-upload and deletion coordination design
+
+**Status:** Design proposal only — not implemented.  
+**Scope:** `question_requests` deletion and the paid-session voice upload/commit flow.  
+**Production safety:** No migration, Edge Function, Storage object, or production setting was changed while preparing this design.
+
+## 1. Problem
+
+The current voice upload flow issues a Supabase signed upload URL before a row is inserted into `voice_messages`. The URL remains valid for two hours. Deletion currently snapshots the request's audio paths and committed voice-message paths before processing Storage cleanup.
+
+A database row lock taken only by the deletion endpoint is insufficient: Storage URL issuance and object upload happen outside the database transaction. A signed URL issued earlier can still create an object after deletion has started.
+
+## 2. Proposed invariants
+
+1. Every new request-scoped voice upload must first obtain a database lease.
+2. Lease creation, voice-message commit, and deletion claim must serialize on the same `question_requests` parent row.
+3. Once deletion is claimed, no new upload lease, voice commit, client text message, or owner text message may be accepted for that request.
+4. Deletion must not remove the parent row while any upload lease could still authorize an object write.
+5. The final Storage inventory must be collected only after all issued upload URLs have expired and a conservative in-flight grace period has elapsed.
+6. The parent database row is deleted only after Storage cleanup is confirmed and a final reconciliation inventory is empty.
+7. All RPCs are server-only, use the service-role Edge Function client, and are not callable by `anon` or `authenticated`.
+
+## 3. Proposed database objects
+
+### A. Parent deletion marker
+
+Add nullable fields to `public.question_requests`:
+
+- `deletion_requested_at timestamptz`
+- `deletion_job_id uuid` (optional link to the active deletion job, if the final FK design is safe)
+
+The marker is the authoritative write barrier. Do not use a frontend flag or an Edge Function in-memory lock.
+
+### B. Upload lease table
+
+Add `public.question_voice_upload_leases` with:
+
+- `id uuid primary key`
+- `request_id uuid not null references public.question_requests(id) on delete cascade`
+- `storage_path text not null unique`
+- `issued_at timestamptz not null default now()`
+- `expires_at timestamptz not null`
+- `committed_at timestamptz null`
+
+Enable RLS and revoke all direct access from `PUBLIC`, `anon`, and `authenticated`; grant only the minimum required to `service_role`. Do not expose lease rows to clients. Retain uncommitted leases until they expire; deleting them early would erase evidence of a still-valid signed URL.
+
+### C. Job state
+
+Add a waiting phase such as `waiting_upload_expiry` to the deletion job state machine. The job records the latest relevant lease expiry and a `not_before` timestamp. A deletion request can be accepted immediately, but Storage removal must wait until the expiry barrier has passed.
+
+## 4. Server-only database operations
+
+Implement narrow Postgres RPCs, invoked only by the Edge Function's service-role client:
+
+### `begin_question_voice_upload(request_id, storage_path)`
+
+Within one transaction:
+
+1. Lock the parent request row with `SELECT ... FOR UPDATE`.
+2. Reject if the parent is missing, not `payment_confirmed`, or `deletion_requested_at` is not null.
+3. Validate that the path is exactly `<request UUID>/<generated UUID>.<allowed audio extension>`.
+4. Insert a lease whose expiry is at least two hours after issuance, plus a documented safety margin.
+5. Return the lease ID and expiry.
+
+Only after this RPC succeeds may the Edge Function call `createSignedUploadUrl`. If URL creation fails, leave the lease in place until expiry; this is conservative and safe. Never shorten the lease after a signing failure.
+
+### `commit_question_voice_upload(request_id, lease_id, storage_path, sender, mime, duration)`
+
+After the Edge Function confirms the object exists in Storage, this RPC:
+
+1. Locks the same parent row with `SELECT ... FOR UPDATE`.
+2. Rejects if deletion has been claimed or the request is no longer eligible.
+3. Verifies the lease belongs to the request, matches the exact path, and has not expired.
+4. Inserts the `voice_messages` row and marks the lease committed in the same transaction.
+5. Returns the saved message.
+
+This removes the gap between a deletion claim and the metadata insert. If commit wins the row lock first, the new voice row is visible to deletion's later inventory. If deletion wins first, commit is rejected.
+
+### `claim_question_request_deletion(request_id, job_id)`
+
+Within one transaction:
+
+1. Lock the parent request row with `SELECT ... FOR UPDATE`.
+2. Reject if another active deletion is already claimed.
+3. Apply the product rule for active paid conversations. Default recommendation: block deletion while `status = 'payment_confirmed'`; owner must close/complete the session first, unless a separately audited emergency override is explicitly designed.
+4. Set `deletion_requested_at` and link the active job.
+5. Read the maximum unexpired lease expiry and return it.
+6. New lease and commit RPCs now fail because they acquire the same parent lock and see the deletion marker.
+
+The deletion job is created and the audit record linked in the same transaction as the claim, or the RPC must roll back the marker if job creation cannot complete. Avoid a two-step Edge-only sequence that can leave a marker without a recoverable job.
+
+## 5. Deletion worker sequence
+
+1. Owner confirms deletion. Edge Function calls the atomic claim RPC.
+2. If any upload lease remains active, persist job state `waiting_upload_expiry`, return HTTP 202 with `not_before`, and do not delete any Storage object or parent row.
+3. A later owner retry (or a separately approved scheduler) checks that all lease expiries plus the safety margin have passed.
+4. Take a fresh inventory of the request folder in Storage, including pagination; union it with the question audio path and all committed `voice_messages.storage_path` values. Revalidate every path server-side.
+5. Remove the objects. Treat a confirmed already-absent object as idempotent success; treat list/remove errors as retryable failures.
+6. After the removal pass and in-flight grace period, list the request folder again. If any object remains, remove it and repeat reconciliation. Do not delete the parent while an object remains or Storage inventory is uncertain.
+7. Only after two successful empty inventories separated by a short configured interval, and after the maximum signed URL expiry plus grace, advance to `storage_removed`.
+8. Delete the parent row. Foreign-key cascades may remove voice-message and conversation metadata, so verify the actual FK graph in staging.
+9. Mark the job and audit outcome complete. If audit persistence fails, preserve the job for reconciliation.
+
+Do not sleep inside an Edge Function for two hours. Persist the wait time and return; retry later. If no scheduler is enabled, the owner must manually retry after `not_before`.
+
+## 6. Existing signed URLs during rollout
+
+A migration and Edge Function deploy cannot retroactively add leases to signed URLs already issued by the old code.
+
+Before enabling request deletion with this guard:
+- deploy the guarded upload/commit path first;
+- record a rollout activation timestamp;
+- block request deletion until at least two hours plus the safety margin have elapsed since the last possible legacy URL issuance;
+- only then enable the guarded deletion path.
+
+The rollout must be staged and observed. Do not assume all old tokens disappeared at the instant of deployment.
+
+## 7. Other write paths
+
+- `conversation_message_send` and `admin_conversation_message_send` should use the same parent-row serialization and reject writes after the deletion marker is set.
+- Any future call-session or child-row creation endpoint must follow the same rule.
+- The initial `question-inbox/` upload occurs before a `question_requests` row exists. `question_submit` already checks that the object exists before attaching its path. Keep this flow separate, and test deletion of the resulting attached path.
+- Do not allow clients to submit lease IDs, storage paths for deletion, or expiry values as trusted data. The server generates and validates them.
+
+## 8. Security and implementation notes
+
+- Prefer default `SECURITY INVOKER` RPCs with explicit grants to `service_role`; do not introduce broad `SECURITY DEFINER` functions merely to bypass RLS.
+- If a narrowly scoped `SECURITY DEFINER` function is unavoidable, keep it in a non-exposed schema, fix `search_path`, fully qualify objects, revoke EXECUTE from `PUBLIC`, `anon`, and `authenticated`, and test privileges.
+- Use the same row-lock order in every RPC to avoid deadlocks: parent request first, then lease/job rows.
+- Enforce lease path uniqueness and parent foreign keys.
+- Ensure malformed processing locks cannot remain stuck: add a constraint for valid lock timestamp combinations or explicit null-timestamp recovery.
+- Never log signed upload tokens, lookup tokens, raw audio paths if they can identify a person, or audio contents.
+
+## 9. Required verification before merge
+
+- SQL unit/integration tests for row-lock serialization and rollback.
+- Parallel prepare-vs-delete test: only one wins; if prepare wins, deletion waits for lease expiry.
+- Parallel commit-vs-delete test: committed row is included or commit is rejected.
+- Previously issued signed URL upload attempt during deletion wait.
+- Upload after URL expiry and grace is rejected by Storage.
+- In-flight upload finishing near expiry is found by the second Storage inventory.
+- Storage list pagination, remove failure, and already-absent object cases.
+- Parent delete failure after Storage removal, and audit update failure after parent deletion.
+- Active paid-session deletion is blocked or follows an explicitly approved emergency flow.
+- Confirm text messages and all child-row write paths reject once deletion is claimed.
+- Verify no orphan object remains after successful completion.
+- Execute all tests in a paid-free local Supabase stack or an explicitly approved staging environment; do not run against production.
+
+## 10. Decision
+
+This design is a proposal, not an implementation. The current branch still has the race described above. Do not merge or deploy the deletion workflow until the design is implemented, reviewed, and verified in staging.
