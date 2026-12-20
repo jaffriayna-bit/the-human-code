@@ -190,3 +190,16 @@ The following names are the actual action names in `supabase/functions/human-cod
 8. Keep PR draft until every race and rollback test passes.
 
 This exact-source mapping was added after inspecting the current branch. It does not mean these code changes have been implemented.
+
+
+### Additional current write path discovered: live call creation
+
+A follow-up scan of every direct write to `question_requests`, `voice_messages`, and `conversation_messages` found another request-scoped write path:
+
+- `startAudioCall(request, initiator)` updates `question_requests.daily_room_name` and `daily_room_url`, then upserts `question_call_sessions`.
+- It is reached by `call_start` and `admin_call_start`.
+- Both actions must serialize against the same parent-row deletion marker. A call must not create/update Daily room metadata or a call-session row after deletion has been claimed.
+- Recommended sequence: acquire a transactionally serialized call-start lease/claim on the parent before creating the external Daily room; then finalize the room/session only if the claim remains valid. If deletion wins, do not create the room. If call start wins, deletion must wait for the call-start operation to finish and then include the call session in its final DB cascade/reconciliation.
+- External Daily room creation cannot be rolled back by a Postgres transaction. If the DB finalize step fails after room creation, explicitly delete/expire the orphan room or record a retryable cleanup task. Do not leave external rooms untracked.
+
+The current write-path inventory now includes: voice prepare/commit, client/owner text-message sends, owner question status updates, and client/owner live call start. All must be covered by the same deletion coordination policy.
