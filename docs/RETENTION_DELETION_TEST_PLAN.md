@@ -49,3 +49,50 @@ Status: preparation only. This plan has not been executed against production or 
 - A database delete failure after Storage cleanup can leave the request row without its audio. The audit row records failure, but an operational retry/reconciliation process is still needed.
 - Existing completed requests have no reliable completion timestamp; they are intentionally not backfilled.
 - The audit table is designed to retain minimal deletion metadata after the original record is removed. Confirm the applicable retention/legal basis for audit metadata before launch.
+
+
+## Owner / staff access-control test matrix (pre-release)
+
+These are test cases to execute only with synthetic test accounts in staging. They have not been run against production.
+
+| Identity | Endpoint/action | Expected result | Data exposure / side effect |
+|---|---|---|---|
+| No bearer token | Any action in the admin allow-list | 401 | No data returned or changed |
+| Invalid/expired token | Any admin action | 401 | No data returned or changed |
+| Authenticated user with no `user_roles` row | Any admin action | 403 | No admin data |
+| Inactive staff | Any admin action | 403 | No admin data |
+| Active staff | `admin_retention_preview`, `admin_retention_delete`, `admin_retention_retry`, `admin_retention_job_status` | 403 | No deletion preview or mutation |
+| Active staff | `admin_export_research` | 403 | No export |
+| Active staff | `admin_invite_staff`, `admin_set_staff_active` | 403 | Cannot invite or change roles |
+| Active staff | `admin_list` | 200 with empty reflection reports | Confirm no reflection answers/results are returned |
+| Active owner | Owner-only retention actions | Allowed after required validation/confirmation | Only requested synthetic record is affected |
+| Active owner | `admin_export_research` | Allowed | Only completed, consented research records; verify de-identification |
+| Active owner | `admin_invite_staff` | Allowed | Creates staff invitation and staff role; verify rollback/recovery if role write fails |
+| Active owner | `admin_set_staff_active` | Allowed | Only the target staff account is activated/deactivated |
+| Deactivated staff after access change | Any admin action using a fresh request | 403 | Access denied immediately after role lookup |
+
+### Database policy checks
+
+- Anonymous (unauthenticated) SQL role cannot select, insert, update, or delete `public.user_roles`.
+- Authenticated ordinary user can select only their own role row and cannot insert/update/delete role rows.
+- Authenticated staff can select their own role row but cannot change any role row.
+- Authenticated owner can manage role rows according to the owner policy.
+- `private.current_app_role()` returns a role only for the active authenticated user's own row.
+- Verify duplicate role rows are impossible for a single `user_id`; confirm the unique constraint/index before relying on `maybeSingle()`.
+- Verify owner cannot deactivate or demote their own only owner account accidentally; require a tested recovery procedure before enabling staff administration broadly.
+
+## Privacy-retention owner decision record (must be completed before public launch)
+
+Do not invent or publish a retention duration until the owner has chosen it and the data flows/legal basis have been checked.
+
+| Data category | Current known handling | Owner decision still required |
+|---|---|---|
+| Reflection answers/results | Stored in Supabase; export only includes completed reflections with explicit research consent | Retention period, deletion request handling, backups |
+| Question text and tracking token | Stored for owner review and tracking | Retention period and secure deletion process |
+| Voice-message audio | Stored in private Supabase Storage | Retention period, deletion timing, backup behavior |
+| Call/session metadata | Stored for paid private session workflow | Retention period and purpose |
+| Research export files | Export is de-identified at export, not anonymous at collection | Where files are stored, access, retention and deletion |
+| Deletion job/audit metadata | Minimal metadata remains after parent record deletion | Retention period, lawful basis, access and eventual purge |
+| Third-party processor data | AI and infrastructure providers may process request data depending on feature | Verify provider, fields sent, purpose, region, retention and applicable terms before disclosure |
+
+Before changing `privacy.html`, verify the live data flow and provider contracts, then publish accurate contact details, purposes, recipients, retention periods, rights/request process, and any required legal disclosures. Do not promise deletion from backups or third-party systems unless the process is verified.
