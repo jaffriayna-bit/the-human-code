@@ -104,3 +104,13 @@ The multiple-permissive-SELECT warning is confirmed: an authenticated owner matc
 - Test the policy matrix with synthetic accounts: anonymous Auth user, ordinary authenticated user, owner, and future staff account.
 - Confirm the owner role-management UI and backend remain owner-only.
 - Consider whether the authenticated user needs direct table SELECT at all; do not revoke grants until the app's role bootstrap and owner workflows are tested.
+
+
+### Owner/staff access review and test preparation — 2026-12-20
+
+- Edge Function admin actions first validate a bearer token with Supabase Auth, then require an active `owner` or `staff` row in `user_roles`.
+- Retention preview/delete/retry/status, research export, staff invitation and staff activation changes each have explicit owner-only checks in the Edge Function.
+- `admin_list` returns an empty reflection report list to staff; this is intended to prevent staff access to reflection records.
+- Live catalog inspection confirms `user_roles.user_id` is the primary key, so a user cannot have duplicate role rows. The role CHECK constraint permits only `owner` and `staff`.
+- A synthetic-account owner/staff/ordinary-user access test matrix and privacy-retention decision record were added to `docs/RETENTION_DELETION_TEST_PLAN.md`.
+- These are source/catalog checks and test preparation only. No synthetic test accounts were created and no live access-control test requests were run.
