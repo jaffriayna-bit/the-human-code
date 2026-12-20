@@ -447,9 +447,29 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
           currentPhase = phase;
         }
         if (phase === "pending_storage") {
-          // Check existence first so a retry after a crash between Storage removal
-          // and state persistence safely skips objects already removed.
-          for (const path of paths) {
+          // Reconcile the saved paths with a fresh inventory of the request folder.
+          // Paginate rather than assuming a folder contains fewer than 100 objects.
+          const inventory = new Set<string>(paths);
+          if (claimed.record_type === "question_request") {
+            const folder = String(claimed.record_id);
+            const pageSize = 100;
+            for (let offset = 0; ; offset += pageSize) {
+              const { data: page, error: listError } = await db.storage.from(voiceBucket)
+                .list(folder, { limit: pageSize, offset, sortBy: { column: "name", order: "asc" } });
+              if (listError) throw new Error("Storage request-folder inventory failed.");
+              for (const item of page ?? []) {
+                if (item?.name && item.name !== ".emptyFolderPlaceholder") {
+                  inventory.add(folder + "/" + String(item.name));
+                }
+              }
+              if (!page || page.length < pageSize) break;
+            }
+          }
+          const allPaths = [...inventory];
+          if (allPaths.some((path: string) => !safeStoragePath(path, claimed.record_id))) {
+            throw new Error("Fresh Storage inventory contained an unsafe path.");
+          }
+          for (const path of allPaths) {
             const [folder, filename] = path.split("/");
             const { data: listed, error: listError } = await db.storage.from(voiceBucket)
               .list(folder, { search: filename, limit: 10 });
@@ -457,6 +477,14 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
             if ((listed ?? []).some((item: any) => item.name === filename)) {
               const { error: removeError } = await db.storage.from(voiceBucket).remove([path]);
               if (removeError) throw new Error("Storage removal failed.");
+            }
+          }
+          if (claimed.record_type === "question_request") {
+            const { data: remaining, error: remainingError } = await db.storage.from(voiceBucket)
+              .list(String(claimed.record_id), { limit: 100, offset: 0 });
+            if (remainingError) throw new Error("Final Storage reconciliation failed.");
+            if ((remaining ?? []).some((item: any) => item?.name && item.name !== ".emptyFolderPlaceholder")) {
+              throw new Error("Storage still contains request audio objects; retry reconciliation before deleting the database row.");
             }
           }
           const { error: phaseError } = await db.from("privacy_deletion_jobs")
