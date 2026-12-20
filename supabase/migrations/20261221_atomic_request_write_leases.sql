@@ -13,6 +13,13 @@ alter table public.question_requests
 alter table public.privacy_deletion_jobs
   add column if not exists not_before timestamptz null;
 
+-- Extend the draft job state machine with an explicit lease-expiry wait.
+alter table public.privacy_deletion_jobs
+  drop constraint if exists privacy_deletion_jobs_state_check;
+alter table public.privacy_deletion_jobs
+  add constraint privacy_deletion_jobs_state_check
+  check (state in ('pending_storage', 'waiting_upload_expiry', 'storage_removed', 'deleted'));
+
 -- One table coordinates voice uploads and external call-start operations.
 -- Uncommitted leases are retained until their expiry, because an already
 -- issued signed upload URL may still write an object during that interval.
@@ -280,6 +287,58 @@ begin
 end;
 $$;
 
+-- Serialize owner status transitions against deletion claim.
+create or replace function public.update_question_request_status(
+  p_request_id uuid,
+  p_status text,
+  p_review_note text,
+  p_payment_instructions text,
+  p_session_instructions text
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $
+declare
+  v_status text;
+  v_deletion_requested_at timestamptz;
+  v_allowed boolean;
+begin
+  select q.status, q.deletion_requested_at
+    into v_status, v_deletion_requested_at
+    from public.question_requests q
+    where q.id = p_request_id
+    for update;
+
+  if not found or v_deletion_requested_at is not null then
+    return false;
+  end if;
+
+  v_allowed :=
+    (v_status = 'pending_review' and p_status in ('approved', 'rejected'))
+    or (v_status = 'approved' and p_status = 'payment_confirmed')
+    or (v_status = 'payment_confirmed' and p_status = 'conversation_completed');
+
+  if not v_allowed then
+    return false;
+  end if;
+
+  update public.question_requests
+    set status = p_status,
+        review_note = case when p_status in ('approved', 'rejected') then nullif(left(btrim(coalesce(p_review_note, '')), 1000), '') else review_note end,
+        payment_instructions = case when p_status = 'approved' then nullif(left(btrim(coalesce(p_payment_instructions, '')), 1500), '') else payment_instructions end,
+        session_instructions = case when p_session_instructions is not null and btrim(p_session_instructions) <> '' then left(btrim(p_session_instructions), 2000) else session_instructions end,
+        reviewed_at = case when p_status in ('approved', 'rejected') then now() else reviewed_at end,
+        payment_confirmed_at = case when p_status = 'payment_confirmed' then now() else payment_confirmed_at end,
+        conversation_completed_at = case when p_status = 'conversation_completed' then now() else conversation_completed_at end,
+        updated_at = now()
+    where id = p_request_id;
+
+  return true;
+end;
+$;
+
 -- Atomically create the audit/job and close the parent to all new writes.
 -- Active paid sessions are intentionally blocked pending an explicit close.
 create or replace function public.claim_question_request_deletion(
@@ -340,6 +399,9 @@ end;
 $$;
 
 -- All RPCs are callable only by the trusted Edge Function service role.
+revoke all on function public.update_question_request_status(uuid, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.update_question_request_status(uuid, text, text, text, text) to service_role;
+
 revoke all on function public.begin_question_voice_upload(uuid, text, text) from public, anon, authenticated;
 revoke all on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) from public, anon, authenticated;
 revoke all on function public.send_question_conversation_message(uuid, text, text) from public, anon, authenticated;
@@ -360,9 +422,8 @@ commit;
 -- 1. Update the Edge Function to call these RPCs; direct write fallbacks must be removed.
 -- 2. The deletion worker must check jobs.not_before before touching Storage,
 --    then collect a fresh paginated Storage inventory and reconcile it twice.
--- 3. Add a post-claim question_requests UPDATE guard/RPC. In particular,
---    admin_question_update must lock the parent and reject status changes after
---    deletion_requested_at is set.
+-- 3. Route admin_question_update through update_question_request_status; it
+--    locks the parent and rejects status changes after deletion is claimed.
 -- 4. Deploy guarded upload issuance before enabling deletion; wait out legacy
 --    signed URLs issued by the old code (at least two hours plus margin).
 -- 5. External Daily rooms need compensating cleanup if room creation succeeds
