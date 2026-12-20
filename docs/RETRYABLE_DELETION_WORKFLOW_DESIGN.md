@@ -47,6 +47,7 @@ Staff accounts must receive 403 for all three actions. No public endpoint may re
 - Add checks for record_type and state.
 - Store storage_paths as JSONB with strict validation in the Edge Function; never accept paths from the retry request body.
 - Add an index on (state, updated_at) and record_id.
+- Add a partial unique index on (record_type, record_id) where state is not `deleted`, so only one unfinished job can exist per parent record. The Edge Function pre-check gives a clear response; the unique index closes the race between concurrent requests.
 - Keep the audit trail minimal; document the retention period and legal basis for deletion-job/audit metadata.
 
 ## Staging acceptance tests
