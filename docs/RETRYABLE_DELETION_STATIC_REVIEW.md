@@ -152,3 +152,18 @@ Nine source/migration assertions were executed against the current branch files:
 Result: **9/9 source-level assertions passed**.
 
 These checks inspect source text and migration definitions only. They do not execute the SQL migration, call the Edge Function, test Storage, or prove concurrency/crash behavior. Runtime integration and fault-injection tests remain release blockers.
+
+### Additional concurrency and in-flight upload findings — 2026-12-20
+
+A further source-level review found a release-blocking race that is not covered by the current unique-job index:
+
+- The admin deletion action snapshots a question request's audio paths and voice-message paths before creating the job.
+- Existing voice upload/commit endpoints accept uploads while a question request is in payment_confirmed status.
+- The deletion action does not currently reject an active paid request or establish a shared lock with voice upload/commit.
+- Therefore, a voice upload/commit can race with the deletion snapshot. An object created or committed after the path snapshot may not be in the job's saved storage_paths; the parent row may then be deleted and cascade the voice-message metadata, leaving an orphaned Storage object.
+- Required fix before staging release: introduce a server-enforced deletion state/lock checked by voice prepare and commit, and atomically claim/close the parent record before taking the final Storage-path snapshot. The claim must be transactionally serialized with upload/commit, for example through a database RPC. Do not rely only on a client-side disabled button.
+- Also test an upload URL issued before deletion but committed after deletion begins. The design must account for already-issued signed upload URLs as well as new prepare requests.
+
+A smaller lock-recovery edge case also needs explicit handling: the claim predicate recovers a stale processing_started_at, but a malformed row with is_processing=true and processing_started_at IS NULL would not match either current claim condition. Add an explicit null-timestamp recovery branch or enforce a database constraint that makes this state impossible.
+
+No code or production settings were changed for these findings. They are documented as blockers pending a reviewed design.
