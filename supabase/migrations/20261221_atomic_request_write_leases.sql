@@ -299,7 +299,7 @@ returns boolean
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $$
 declare
   v_status text;
   v_deletion_requested_at timestamptz;
@@ -337,7 +337,7 @@ begin
 
   return true;
 end;
-$;
+$$;
 
 -- Atomically create the audit/job and close the parent to all new writes.
 -- Active paid sessions are intentionally blocked pending an explicit close.
