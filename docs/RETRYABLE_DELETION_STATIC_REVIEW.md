@@ -1,0 +1,47 @@
+# Retryable deletion draft — static review
+
+Date: 2026-12-20
+Branch: `retention-deletion-plan`
+
+## Added in this branch
+
+- `privacy_deletion_jobs` migration draft with RLS enabled and direct client privileges revoked.
+- Owner-only `admin_retention_retry` and `admin_retention_job_status` actions.
+- Job creation captures validated Storage paths server-side; retry requests cannot supply or replace paths.
+- Retry re-reads the saved job and resumes from its stored state.
+- Storage objects are checked for existence before removal to support retry after a crash between removal and state persistence.
+- Completed jobs return an already-completed result on repeated calls.
+- Retry requires explicit confirmation.
+
+## Static checks
+
+The following source-level checks passed:
+- New actions are in the admin allow-list.
+- Retry and status actions require owner role.
+- Storage paths are persisted when the job is created.
+- Retry reads stored paths from the job record.
+- Existence check occurs before each Storage removal.
+- Database deletion resumes from `storage_removed`.
+- Completed job retry is idempotently short-circuited.
+- Retry requires explicit confirmation.
+- Client-supplied Storage paths are not accepted by retry.
+
+## Not verified
+
+- TypeScript/Deno compilation.
+- Supabase schema migration execution.
+- Actual Storage list/remove semantics and consistency.
+- Concurrent execution and stale-lock recovery under real load.
+- Foreign-key cascade behavior.
+- Runtime behavior when audit/job state updates fail.
+- Authentication and owner/staff behavior with real test accounts.
+
+## Important limitations
+
+This remains a draft. The job claim uses a five-minute stale-processing threshold; concurrent and crash-recovery behavior must be tested in staging. If a process crashes while a job is marked processing, recovery waits for the stale threshold. Storage listing behavior for missing objects must be verified against the actual bucket.
+
+The job and audit tables intentionally retain limited metadata after record deletion. Their own retention period and lawful basis must be documented before launch.
+
+## Safety status
+
+No production migration was applied, no Edge Function was deployed, no cleanup schedule was enabled, and no production data was changed or deleted.
