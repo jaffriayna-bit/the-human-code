@@ -529,14 +529,21 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
           .select("id,state,is_processing,attempt_count,last_error")
           .eq("record_type", recordType).eq("record_id", recordId).neq("state", "deleted")
           .maybeSingle();
-        await db.from("privacy_deletion_audit").update({ outcome: "failed",
-          details: "Deletion job creation did not complete." }).eq("id", auditRow.id);
-        if (racedJobError) throw racedJobError;
+        const { error: auditFailureUpdateError } = await db.from("privacy_deletion_audit").update({
+          outcome: "failed", details: "Deletion job creation did not complete."
+        }).eq("id", auditRow.id);
+        if (racedJobError) return json({ error: "Job creation failed and the existing-job lookup also failed.",
+          audit_id: auditRow.id, audit_state_saved: !auditFailureUpdateError,
+          recovery_required: true }, 502);
         if (racedJob) return json({ error: "A deletion job already exists for this record.",
           job_id: racedJob.id, state: racedJob.state, is_processing: racedJob.is_processing,
           attempt_count: racedJob.attempt_count, last_error: racedJob.last_error,
+          audit_id: auditRow.id, audit_state_saved: !auditFailureUpdateError,
+          recovery_required: Boolean(auditFailureUpdateError),
           message: "A concurrent request created the job first. Check or retry that existing job." }, 409);
-        throw createError;
+        return json({ error: "Deletion job creation failed.",
+          audit_id: auditRow.id, audit_state_saved: !auditFailureUpdateError,
+          recovery_required: Boolean(auditFailureUpdateError) }, 502);
       }
       return await processDeletionJob(job.id);
     }
