@@ -253,3 +253,27 @@ The current live project's public table metadata was inspected without applying 
 ### Updated release status
 
 The request-scoped paths are integrated in draft source, but the pre-request voice upload path remains unguarded. The SQL migrations remain unapplied. No production function or frontend was deployed, and no production records or Storage objects were changed. Keep the PR draft and do not enable deletion until the pre-request lease lifecycle and local/staging concurrency tests are complete.
+
+## 14. Pre-request upload lease implementation (draft branch)
+
+The draft migration and Edge Function now include a separate pre-request upload lease lifecycle:
+
+- question_voice_prepare calls begin_question_inbox_upload before creating a signed Storage upload URL.
+- The lease stores the exact server-generated path, MIME type, duration, and a two-hour-five-minute expiry.
+- app.js now sends the returned lease ID with question_submit.
+- question_submit verifies that the uploaded object exists, then calls submit_question_request_with_audio.
+- The submission RPC locks the lease, checks exact path/MIME/duration and expiry, rejects reuse, creates the question_requests row, marks the inbox lease attached, and creates a request-scoped uncommitted voice lease in the same transaction.
+- The request-scoped deletion claim therefore waits until the original signed upload URL has expired, even after the initial audio has been attached to the request.
+
+A fresh Deno check passed on commit 06b755f0f5d28682d5254a0fd950c2054d8f4455.
+
+### Remaining limitations
+
+- The pre-request lease lifecycle has not been compiled or exercised by PostgreSQL.
+- There is not yet a cleanup worker for abandoned, unattached question-inbox objects and expired lease rows.
+- The migration needs local tests for one-time attachment, wrong-path and wrong-metadata rejection, expired lease rejection, and concurrent submit attempts.
+- Storage behavior for an already-issued signed upload URL and overwrite attempts must be tested in a local or approved staging environment.
+- Existing legacy question-inbox signed URLs issued before guarded deployment still require a rollout grace period.
+- No migration has been applied, and no production Edge Function, frontend, database record, or Storage object has been changed.
+
+Keep the PR draft. Do not enable request deletion until the above tests and the separate abandoned-inbox cleanup policy are completed.
