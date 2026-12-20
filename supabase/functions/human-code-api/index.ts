@@ -204,7 +204,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       return json({ transcription: audioBase64 ? userText : null, reply, notice: "This is an AI-generated, non-clinical conversation. Messages are not saved in THE HUMAN CODE database." });
     }
 
-    const adminAction = ["admin_retention_preview", "admin_retention_delete", "admin_daily_check", "admin_call_start", "admin_call_status", "admin_call_join", "admin_call_end", "admin_conversation_message_send", "admin_conversation_message_list", "admin_list", "admin_invite_staff", "admin_set_staff_active", "admin_export_research", "admin_question_list", "admin_question_update", "admin_voice_list", "admin_voice_prepare", "admin_voice_commit"].includes(action);
+    const adminAction = ["admin_retention_preview", "admin_retention_delete", "admin_retention_retry", "admin_retention_job_status", "admin_daily_check", "admin_call_start", "admin_call_status", "admin_call_join", "admin_call_end", "admin_conversation_message_send", "admin_conversation_message_list", "admin_list", "admin_invite_staff", "admin_set_staff_active", "admin_export_research", "admin_question_list", "admin_question_update", "admin_voice_list", "admin_voice_prepare", "admin_voice_commit"].includes(action);
     let adminUser: any = null;
     let adminRole: string | null = null;
     if (adminAction) {
@@ -360,23 +360,99 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       return await endAudioCall(await callRequestById(String(body?.request_id ?? "")));
     }
 
+    const validUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    const safeStoragePath = (path: string, requestId: string) => {
+      if (!path || path.includes("..") || path.startsWith("/") || path.split("/").length !== 2) return false;
+      const [folder, filename] = path.split("/");
+      const validName = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
+      return validName && (folder === requestId || folder === "question-inbox");
+    };
+    const processDeletionJob = async (jobId: string) => {
+      const { data: job, error: jobError } = await db.from("privacy_deletion_jobs")
+        .select("id,record_type,record_id,storage_paths,state,attempt_count,audit_id,is_processing")
+        .eq("id", jobId).maybeSingle();
+      if (jobError) throw jobError;
+      if (!job) return json({ error: "Deletion job not found." }, 404);
+      if (job.state === "deleted") return json({ deleted: true, already_completed: true, job_id: job.id, state: job.state });
+
+      const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      const { data: claimed, error: claimError } = await db.from("privacy_deletion_jobs")
+        .update({ is_processing: true, processing_started_at: new Date().toISOString(),
+          attempt_count: Number(job.attempt_count ?? 0) + 1, last_error: null, updated_at: new Date().toISOString() })
+        .eq("id", job.id).neq("state", "deleted")
+        .or("is_processing.eq.false,processing_started_at.lt." + staleBefore)
+        .select("id,state,storage_paths,record_type,record_id,audit_id").maybeSingle();
+      if (claimError) throw claimError;
+      if (!claimed) return json({ error: "This deletion job is already being processed. Try again shortly." }, 409);
+
+      try {
+        const paths = Array.isArray(claimed.storage_paths) ? claimed.storage_paths.map((p: unknown) => String(p)) : [];
+        if (paths.some((path: string) => !safeStoragePath(path, claimed.record_id))) {
+          throw new Error("Stored deletion job contains an unsafe audio path.");
+        }
+        let phase = claimed.state;
+        if (phase === "pending_storage") {
+          // Check existence first so a retry after a crash between Storage removal
+          // and state persistence safely skips objects already removed.
+          for (const path of paths) {
+            const [folder, filename] = path.split("/");
+            const { data: listed, error: listError } = await db.storage.from(voiceBucket)
+              .list(folder, { search: filename, limit: 10 });
+            if (listError) throw new Error("Storage existence check failed.");
+            if ((listed ?? []).some((item: any) => item.name === filename)) {
+              const { error: removeError } = await db.storage.from(voiceBucket).remove([path]);
+              if (removeError) throw new Error("Storage removal failed.");
+            }
+          }
+          const { error: phaseError } = await db.from("privacy_deletion_jobs")
+            .update({ state: "storage_removed", updated_at: new Date().toISOString() }).eq("id", job.id);
+          if (phaseError) throw phaseError;
+          phase = "storage_removed";
+        }
+        if (phase === "storage_removed") {
+          const table = claimed.record_type === "scan" ? "scans" : "question_requests";
+          const { error: deleteError } = await db.from(table).delete().eq("id", claimed.record_id);
+          if (deleteError) throw new Error("Database record deletion failed.");
+          const { error: auditError } = await db.from("privacy_deletion_audit")
+            .update({ outcome: "deleted", details: "Owner-authorized deletion completed." }).eq("id", claimed.audit_id);
+          if (auditError) throw new Error("Audit completion update failed after record deletion.");
+          const { error: finishError } = await db.from("privacy_deletion_jobs")
+            .update({ state: "deleted", is_processing: false, processing_started_at: null,
+              last_error: null, updated_at: new Date().toISOString() }).eq("id", job.id);
+          if (finishError) throw finishError;
+          return json({ deleted: true, job_id: job.id, state: "deleted" });
+        }
+        return json({ job_id: job.id, state: phase });
+      } catch (jobFailure) {
+        const safeMessage = String((jobFailure as Error)?.message ?? "Deletion step failed.").slice(0, 300);
+        await db.from("privacy_deletion_jobs").update({
+          is_processing: false, processing_started_at: null, last_error: safeMessage,
+          updated_at: new Date().toISOString()
+        }).eq("id", job.id);
+        await db.from("privacy_deletion_audit").update({
+          outcome: "failed", details: safeMessage
+        }).eq("id", job.audit_id);
+        return json({ error: "Deletion did not finish. The job is saved and can be retried by the owner.",
+          job_id: job.id, state: phaseForError(claimed.state), message: safeMessage }, 502);
+      }
+    };
+    const phaseForError = (state: string) => state === "storage_removed" ? "storage_removed" : "pending_storage";
+
     if (action === "admin_retention_preview" || action === "admin_retention_delete") {
       if (adminRole !== "owner") return json({ error: "Only the owner can manage deletion requests." }, 403);
       const recordType = String(body?.record_type ?? "");
       const recordId = String(body?.record_id ?? "");
       const executeDelete = action === "admin_retention_delete";
-      const confirm = body?.confirm === true;
-      if (!["scan", "question_request"].includes(recordType) ||
-          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recordId)) {
+      if (!["scan", "question_request"].includes(recordType) || !validUuid(recordId)) {
         return json({ error: "A valid record type and ID are required." }, 400);
       }
-      if (executeDelete && !confirm) return json({ error: "Explicit owner confirmation is required." }, 400);
+      if (executeDelete && body?.confirm !== true) return json({ error: "Explicit owner confirmation is required." }, 400);
 
       let storagePaths: string[] = [];
-      let relatedCounts: Record<string, number> = {};
+      const relatedCounts: Record<string, number> = {};
       if (recordType === "question_request") {
         const { data: request, error: requestError } = await db.from("question_requests")
-          .select("id,status,question_audio_path").eq("id", recordId).maybeSingle();
+          .select("id,question_audio_path").eq("id", recordId).maybeSingle();
         if (requestError) throw requestError;
         if (!request) return json({ error: "Record not found." }, 404);
         const { data: voiceRows, error: voiceError } = await db.from("voice_messages")
@@ -384,13 +460,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         if (voiceError) throw voiceError;
         storagePaths = [...(request.question_audio_path ? [request.question_audio_path] : []),
           ...(voiceRows ?? []).map((row: any) => String(row.storage_path))];
-        if (storagePaths.some((path) => {
-          if (!path || path.includes("..") || path.startsWith("/") || path.split("/").length !== 2) return true;
-          const [folder, filename] = path.split("/");
-          if (folder === recordId) return !/^[0-9a-f-]{36}\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
-          return folder !== "question-inbox" ||
-            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(webm|ogg|mp4|mp3|wav)$/i.test(filename);
-        })) {
+        if (storagePaths.some((path) => !safeStoragePath(path, recordId))) {
           return json({ error: "Stored audio path failed the safety check; nothing was deleted." }, 409);
         }
         relatedCounts.voice_messages = (voiceRows ?? []).length;
@@ -404,7 +474,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         relatedCounts.call_sessions = callsCount ?? 0;
       } else {
         const { data: scan, error: scanError } = await db.from("scans")
-          .select("id,status,consented_to_research").eq("id", recordId).maybeSingle();
+          .select("id,consented_to_research").eq("id", recordId).maybeSingle();
         if (scanError) throw scanError;
         if (!scan) return json({ error: "Record not found." }, 404);
         const { count: answersCount, error: answersError } = await db.from("scan_answers")
@@ -417,41 +487,44 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         relatedCounts.scan_results = resultsCount ?? 0;
         relatedCounts.research_consented = scan.consented_to_research ? 1 : 0;
       }
-      if (!executeDelete) {
-        return json({ dry_run: true, record_type: recordType, record_id: recordId,
-          storage_objects: storagePaths.length, related_counts: relatedCounts,
-          message: "Preview only. No records or files were changed." });
-      }
+      if (!executeDelete) return json({ dry_run: true, record_type: recordType, record_id: recordId,
+        storage_objects: storagePaths.length, related_counts: relatedCounts,
+        message: "Preview only. No records or files were changed." });
 
-      // Record the authorized request before destructive work. If later work fails,
-      // the audit row remains visible as requested rather than losing the trail.
-      const { data: auditRow, error: auditStartError } = await db.from("privacy_deletion_audit")
+      const { data: auditRow, error: auditError } = await db.from("privacy_deletion_audit")
         .insert({ record_type: recordType, record_id: recordId, outcome: "requested",
-          actor_user_id: adminUser.id, details: "Owner-authorized deletion started." })
+          actor_user_id: adminUser.id, details: "Owner-authorized deletion job created." })
         .select("id").single();
-      if (auditStartError) throw auditStartError;
-
-      // Storage objects are removed before parent rows because DB cascades do
-      // not remove objects from Supabase Storage.
-      if (storagePaths.length) {
-        const { error: storageError } = await db.storage.from(voiceBucket).remove(storagePaths);
-        if (storageError) {
-          await db.from("privacy_deletion_audit").update({ outcome: "failed",
-            details: "Storage removal failed; parent row was retained." }).eq("id", auditRow.id);
-          throw storageError;
-        }
-      }
-      const table = recordType === "scan" ? "scans" : "question_requests";
-      const { error: deleteError } = await db.from(table).delete().eq("id", recordId);
-      if (deleteError) {
+      if (auditError) throw auditError;
+      const { data: job, error: createError } = await db.from("privacy_deletion_jobs")
+        .insert({ record_type: recordType, record_id: recordId, storage_paths: storagePaths,
+          state: "pending_storage", audit_id: auditRow.id, requested_by: adminUser.id })
+        .select("id").single();
+      if (createError) {
         await db.from("privacy_deletion_audit").update({ outcome: "failed",
-          details: "Storage cleanup ran or was empty; database deletion failed." }).eq("id", auditRow.id);
-        throw deleteError;
+          details: "Deletion job creation failed." }).eq("id", auditRow.id);
+        throw createError;
       }
-      const { error: auditFinishError } = await db.from("privacy_deletion_audit")
-        .update({ outcome: "deleted", details: "Owner-authorized deletion completed." }).eq("id", auditRow.id);
-      return json({ deleted: true, audit_updated: !auditFinishError, record_type: recordType,
-        related_counts: relatedCounts, storage_objects_removed: storagePaths.length });
+      return await processDeletionJob(job.id);
+    }
+
+    if (action === "admin_retention_retry") {
+      if (adminRole !== "owner") return json({ error: "Only the owner can retry deletion jobs." }, 403);
+      const jobId = String(body?.job_id ?? "");
+      if (!validUuid(jobId) || body?.confirm !== true) return json({ error: "A valid job ID and explicit confirmation are required." }, 400);
+      return await processDeletionJob(jobId);
+    }
+
+    if (action === "admin_retention_job_status") {
+      if (adminRole !== "owner") return json({ error: "Only the owner can view deletion jobs." }, 403);
+      const jobId = String(body?.job_id ?? "");
+      if (!validUuid(jobId)) return json({ error: "A valid job ID is required." }, 400);
+      const { data: job, error: jobError } = await db.from("privacy_deletion_jobs")
+        .select("id,record_type,record_id,state,attempt_count,last_error,created_at,updated_at")
+        .eq("id", jobId).maybeSingle();
+      if (jobError) throw jobError;
+      if (!job) return json({ error: "Deletion job not found." }, 404);
+      return json({ job });
     }
 
     if (action === "admin_question_list") {
