@@ -27,6 +27,12 @@ create index if not exists privacy_deletion_jobs_state_updated_idx
 create index if not exists privacy_deletion_jobs_record_idx
   on public.privacy_deletion_jobs (record_type, record_id);
 
+-- Prevent two unfinished jobs from deleting the same parent record concurrently.
+-- A completed job does not block a later owner-reviewed request.
+create unique index if not exists privacy_deletion_jobs_one_active_record_idx
+  on public.privacy_deletion_jobs (record_type, record_id)
+  where state <> 'deleted';
+
 alter table public.privacy_deletion_jobs enable row level security;
 revoke all on table public.privacy_deletion_jobs from public, anon, authenticated;
 grant all on table public.privacy_deletion_jobs to service_role;
