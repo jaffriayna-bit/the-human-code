@@ -427,44 +427,7 @@ create table if not exists public.question_inbox_upload_leases (
   attached_request_id uuid null references public.question_requests(id) on delete set null,
   created_at timestamptz not null default now(),
   constraint question_inbox_upload_path_check check (
-    storage_path ~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\\.(webm|ogg|mp4|mp3|wav)
-revoke all on function public.begin_question_inbox_upload(text, text, integer) from public, anon, authenticated;
-revoke all on function public.submit_question_request_with_audio(text, text, text, integer, text, text, uuid) from public, anon, authenticated;
-grant execute on function public.begin_question_inbox_upload(text, text, integer) to service_role;
-grant execute on function public.submit_question_request_with_audio(text, text, text, integer, text, text, uuid) to service_role;
-
-revoke all on function public.update_question_request_status(uuid, text, text, text, text) from public, anon, authenticated;
-grant execute on function public.update_question_request_status(uuid, text, text, text, text) to service_role;
-
-revoke all on function public.begin_question_voice_upload(uuid, text, text) from public, anon, authenticated;
-revoke all on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) from public, anon, authenticated;
-revoke all on function public.send_question_conversation_message(uuid, text, text) from public, anon, authenticated;
-revoke all on function public.begin_question_call_start(uuid) from public, anon, authenticated;
-revoke all on function public.finish_question_call_start(uuid, uuid, text, text, text) from public, anon, authenticated;
-revoke all on function public.claim_question_request_deletion(uuid, uuid) from public, anon, authenticated;
-
-grant execute on function public.begin_question_voice_upload(uuid, text, text) to service_role;
-grant execute on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) to service_role;
-grant execute on function public.send_question_conversation_message(uuid, text, text) to service_role;
-grant execute on function public.begin_question_call_start(uuid) to service_role;
-grant execute on function public.finish_question_call_start(uuid, uuid, text, text, text) to service_role;
-grant execute on function public.claim_question_request_deletion(uuid, uuid) to service_role;
-
-commit;
-
--- Important implementation follow-ups:
--- 1. Update the Edge Function to call these RPCs; direct write fallbacks must be removed.
--- 2. The deletion worker must check jobs.not_before before touching Storage,
---    then collect a fresh paginated Storage inventory and reconcile it twice.
--- 3. Route admin_question_update through update_question_request_status; it
---    locks the parent and rejects status changes after deletion is claimed.
--- 4. Deploy guarded upload issuance before enabling deletion; wait out legacy
---    signed URLs issued by the old code (at least two hours plus margin).
--- 5. External Daily rooms need compensating cleanup if room creation succeeds
---    but finish_question_call_start fails.
--- 6. This migration depends on the two earlier draft migrations and has not
---    been applied or runtime-tested.
-
+    storage_path ~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\.(webm|ogg|mp4|mp3|wav)$'
   )
 );
 
@@ -486,48 +449,18 @@ returns table(lease_id uuid, expires_at timestamptz)
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $function$
 declare
   v_expiry timestamptz := now() + interval '2 hours 5 minutes';
   v_lease_id uuid;
 begin
-  if p_mime_type not in ('audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-wav')
-     or p_duration_seconds < 1 or p_duration_seconds > 300 then
+  if p_mime_type is null
+     or p_mime_type not in ('audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-wav')
+     or p_duration_seconds is null or p_duration_seconds < 1 or p_duration_seconds > 300 then
     raise exception 'invalid voice upload metadata';
   end if;
-  if p_storage_path !~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\\.(webm|ogg|mp4|mp3|wav)
-revoke all on function public.update_question_request_status(uuid, text, text, text, text) from public, anon, authenticated;
-grant execute on function public.update_question_request_status(uuid, text, text, text, text) to service_role;
-
-revoke all on function public.begin_question_voice_upload(uuid, text, text) from public, anon, authenticated;
-revoke all on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) from public, anon, authenticated;
-revoke all on function public.send_question_conversation_message(uuid, text, text) from public, anon, authenticated;
-revoke all on function public.begin_question_call_start(uuid) from public, anon, authenticated;
-revoke all on function public.finish_question_call_start(uuid, uuid, text, text, text) from public, anon, authenticated;
-revoke all on function public.claim_question_request_deletion(uuid, uuid) from public, anon, authenticated;
-
-grant execute on function public.begin_question_voice_upload(uuid, text, text) to service_role;
-grant execute on function public.commit_question_voice_upload(uuid, uuid, text, text, text, integer) to service_role;
-grant execute on function public.send_question_conversation_message(uuid, text, text) to service_role;
-grant execute on function public.begin_question_call_start(uuid) to service_role;
-grant execute on function public.finish_question_call_start(uuid, uuid, text, text, text) to service_role;
-grant execute on function public.claim_question_request_deletion(uuid, uuid) to service_role;
-
-commit;
-
--- Important implementation follow-ups:
--- 1. Update the Edge Function to call these RPCs; direct write fallbacks must be removed.
--- 2. The deletion worker must check jobs.not_before before touching Storage,
---    then collect a fresh paginated Storage inventory and reconcile it twice.
--- 3. Route admin_question_update through update_question_request_status; it
---    locks the parent and rejects status changes after deletion is claimed.
--- 4. Deploy guarded upload issuance before enabling deletion; wait out legacy
---    signed URLs issued by the old code (at least two hours plus margin).
--- 5. External Daily rooms need compensating cleanup if room creation succeeds
---    but finish_question_call_start fails.
--- 6. This migration depends on the two earlier draft migrations and has not
---    been applied or runtime-tested.
- then
+  if p_storage_path is null
+     or p_storage_path !~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\.(webm|ogg|mp4|mp3|wav)$' then
     raise exception 'invalid inbox storage path';
   end if;
 
@@ -537,11 +470,10 @@ commit;
 
   return query select v_lease_id, v_expiry;
 end;
-$;
+$function$;
 
 -- Attach the exact pre-request upload lease and create the request atomically.
--- The copied request-scoped lease remains uncommitted until signed-URL expiry,
--- so a later deletion waits even if the initial audio was already attached.
+-- The copied request-scoped lease remains uncommitted until signed-URL expiry.
 create or replace function public.submit_question_request_with_audio(
   p_question text,
   p_audio_path text,
@@ -555,7 +487,7 @@ returns table(request_id uuid, lookup_token uuid, created_at timestamptz)
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $function$
 declare
   v_request public.question_requests%rowtype;
   v_lease public.question_inbox_upload_leases%rowtype;
@@ -564,7 +496,8 @@ begin
      or (length(trim(coalesce(p_question, ''))) < 10 and p_audio_path is null) then
     raise exception 'question text is invalid';
   end if;
-  if p_language not in ('en', 'ur')
+  if p_language is null or p_language not in ('en', 'ur')
+     or p_preferred_session_mode is null
      or p_preferred_session_mode not in ('audio_call', 'voice_messages') then
     raise exception 'question preferences are invalid';
   end if;
@@ -616,7 +549,12 @@ begin
 
   return query select v_request.id, v_request.lookup_token, v_request.created_at;
 end;
-$;
+$function$;
+
+revoke all on function public.begin_question_inbox_upload(text, text, integer) from public, anon, authenticated;
+revoke all on function public.submit_question_request_with_audio(text, text, text, integer, text, text, uuid) from public, anon, authenticated;
+grant execute on function public.begin_question_inbox_upload(text, text, integer) to service_role;
+grant execute on function public.submit_question_request_with_audio(text, text, text, integer, text, text, uuid) to service_role;
 
 -- All RPCs are callable only by the trusted Edge Function service role.
 revoke all on function public.update_question_request_status(uuid, text, text, text, text) from public, anon, authenticated;
