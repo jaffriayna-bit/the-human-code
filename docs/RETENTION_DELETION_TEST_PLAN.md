@@ -96,3 +96,14 @@ Do not invent or publish a retention duration until the owner has chosen it and 
 | Third-party processor data | AI and infrastructure providers may process request data depending on feature | Verify provider, fields sent, purpose, region, retention and applicable terms before disclosure |
 
 Before changing `privacy.html`, verify the live data flow and provider contracts, then publish accurate contact details, purposes, recipients, retention periods, rights/request process, and any required legal disclosures. Do not promise deletion from backups or third-party systems unless the process is verified.
+
+
+## Anonymous Auth configuration verification checklist
+
+- Inspect Supabase Dashboard → Authentication → Sign In / Providers → Anonymous Sign-Ins.
+- Record whether **Enable Anonymous Sign-Ins** is enabled or disabled; do not toggle it during this review.
+- If enabled, verify CAPTCHA/Turnstile and abuse-rate-limit configuration before public release.
+- Use a synthetic anonymous account in staging to verify its JWT has `is_anonymous: true` and that it cannot read or modify `user_roles` or call any owner/staff Edge Function.
+- Confirm normal email/password members, owner, and future staff still work as expected.
+- If anonymous sign-in is disabled, confirm normal email/password signup/login still works; do not assume disabling anonymous sign-in changes the public anon API key behavior.
+- Record evidence and date. Do not store test credentials or tokens in the repository.
