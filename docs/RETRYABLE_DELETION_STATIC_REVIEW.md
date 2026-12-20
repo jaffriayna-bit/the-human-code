@@ -124,3 +124,12 @@ The multiple-permissive-SELECT warning is confirmed: an authenticated owner matc
 - Current security advisor still reports the anonymous-access policy warning and leaked-password protection disabled. Do not treat zero existing anonymous accounts as proof that anonymous sign-in cannot be created in future.
 - Recommendation: verify the Auth → Providers → Anonymous Sign-Ins toggle directly in the Supabase Dashboard. If the app does not need anonymous sessions, the owner can decide whether to disable it in a separately approved settings change. Do not change it as part of this review.
 - Supabase documentation confirms anonymous Auth users use the Postgres `authenticated` role, unlike requests made with the public anon key. Therefore the policy warning should be evaluated against the actual Auth toggle and the RLS policy expressions, not conflated with public anon-key access.
+
+
+### Follow-up failure-path review
+
+- Deletion job creation failure now checks whether the associated audit failure outcome could be persisted.
+- The response exposes `audit_state_saved` and `recovery_required` rather than silently ignoring an audit-write failure.
+- If the post-conflict lookup itself fails, the response explicitly reports that both the job creation and lookup need owner review.
+- This is a source-level safeguard only. Fault-injection/runtime tests are still required to validate behavior under actual database failures.
+- The job processor writes the audit outcome before marking the job `deleted`; if the final job update fails after audit says deleted, the job remains in `storage_removed` and a retry will re-run idempotent Storage checks and parent deletion, then reconcile the audit again. Confirm this behavior against actual FK and Storage semantics in staging.
