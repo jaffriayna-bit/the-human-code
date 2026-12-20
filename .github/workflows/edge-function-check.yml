@@ -6,6 +6,7 @@ on:
       - retention-deletion-plan
     paths:
       - "supabase/functions/human-code-api/**"
+      - "supabase/migrations/**"
       - ".github/workflows/edge-function-check.yml"
   pull_request:
     paths:
