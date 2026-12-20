@@ -491,6 +491,17 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         storage_objects: storagePaths.length, related_counts: relatedCounts,
         message: "Preview only. No records or files were changed." });
 
+      // Reuse an existing unfinished job instead of creating a parallel deletion.
+      const { data: existingJob, error: existingJobError } = await db.from("privacy_deletion_jobs")
+        .select("id,state,is_processing,attempt_count,last_error")
+        .eq("record_type", recordType).eq("record_id", recordId).neq("state", "deleted")
+        .maybeSingle();
+      if (existingJobError) throw existingJobError;
+      if (existingJob) return json({ error: "A deletion job already exists for this record.",
+        job_id: existingJob.id, state: existingJob.state, is_processing: existingJob.is_processing,
+        attempt_count: existingJob.attempt_count, last_error: existingJob.last_error,
+        message: "Check the existing job status or retry that job; a second job was not created." }, 409);
+
       const { data: auditRow, error: auditError } = await db.from("privacy_deletion_audit")
         .insert({ record_type: recordType, record_id: recordId, outcome: "requested",
           actor_user_id: adminUser.id, details: "Owner-authorized deletion job created." })
@@ -501,8 +512,18 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
           state: "pending_storage", audit_id: auditRow.id, requested_by: adminUser.id })
         .select("id").single();
       if (createError) {
+        // The partial unique index closes the race between the pre-check and insert.
+        const { data: racedJob, error: racedJobError } = await db.from("privacy_deletion_jobs")
+          .select("id,state,is_processing,attempt_count,last_error")
+          .eq("record_type", recordType).eq("record_id", recordId).neq("state", "deleted")
+          .maybeSingle();
         await db.from("privacy_deletion_audit").update({ outcome: "failed",
-          details: "Deletion job creation failed." }).eq("id", auditRow.id);
+          details: "Deletion job creation did not complete." }).eq("id", auditRow.id);
+        if (racedJobError) throw racedJobError;
+        if (racedJob) return json({ error: "A deletion job already exists for this record.",
+          job_id: racedJob.id, state: racedJob.state, is_processing: racedJob.is_processing,
+          attempt_count: racedJob.attempt_count, last_error: racedJob.last_error,
+          message: "A concurrent request created the job first. Check or retry that existing job." }, 409);
         throw createError;
       }
       return await processDeletionJob(job.id);
