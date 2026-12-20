@@ -220,3 +220,36 @@ It currently defines:
 - RPC EXECUTE privileges are revoked from PUBLIC/anon/authenticated and granted to service_role.
 
 This is a draft artifact only. It has not been applied, compiled by PostgreSQL, or exercised with concurrent transactions. The Edge Function still needs to call these RPCs; current direct-write paths remain unchanged until that work is completed and reviewed.
+
+## 13. Implementation status after branch integration review (2026-12-20)
+
+The draft Edge Function now calls the request-scoped RPCs for:
+- voice_prepare and admin_voice_prepare via begin_question_voice_upload;
+- voice_commit and admin_voice_commit via commit_question_voice_upload;
+- client and owner conversation messages via send_question_conversation_message;
+- call_start and admin_call_start via begin_question_call_start and finish_question_call_start;
+- owner status transitions via update_question_request_status;
+- question-request deletion creation via claim_question_request_deletion.
+
+The deletion worker now respects waiting_upload_expiry, returns HTTP 202 before not_before, and performs paginated Storage inventory/reconciliation before deleting the parent row. The Deno type check passed for commit 7e3ab3d602e0d18401bfff2e93ab1707b5242234.
+
+### Remaining pre-request audio race — release blocker
+
+The separate question_voice_prepare action still creates a signed upload URL under question-inbox/ before a question_requests parent row exists. question_submit checks that the object exists and then inserts the request row directly. A still-valid pre-request signed URL can therefore upload or overwrite the object after submission and even after a later deletion claim. The request-scoped lease table cannot cover this period because there is no parent request ID when the URL is issued.
+
+Before enabling request deletion, implement a separate pre-request upload lease lifecycle:
+1. Create a server-generated question_inbox_upload_leases row before issuing each question-inbox/ signed upload URL. Store exact path, expiry, and unclaimed/attached state; do not trust client-supplied expiry.
+2. Change question_submit to call a server-only RPC that locks and validates the pre-request lease, creates the request row, attaches the exact audio path, and carries the lease expiry into request-scoped deletion coordination atomically.
+3. Make repeated submission/lease attachment idempotent or explicitly reject reused leases.
+4. Ensure abandoned pre-request uploads have a separate expiry/cleanup policy. Do not let an unclaimed upload lease become a permanent orphan.
+5. Test submit-vs-upload, submit-vs-delete, lease reuse, expiry, and Storage reconciliation races.
+
+Until this is implemented, request-scoped audio deletion is not race-safe for requests submitted with an initial voice question.
+
+### Schema compatibility check (read-only)
+
+The current live project's public table metadata was inspected without applying changes. It confirms the current columns referenced by the draft RPCs exist on question_requests, voice_messages, conversation_messages, and question_call_sessions, including the unique question_call_sessions.request_id key and the fields used by the status RPC. The live project does not yet contain the new draft lease table, deletion marker, completion timestamp, or deletion-job table from these un-applied migrations. This metadata check is not a PostgreSQL compile test and does not validate the migration's constraints, function bodies, grants, or runtime behavior.
+
+### Updated release status
+
+The request-scoped paths are integrated in draft source, but the pre-request voice upload path remains unguarded. The SQL migrations remain unapplied. No production function or frontend was deployed, and no production records or Storage objects were changed. Keep the PR draft and do not enable deletion until the pre-request lease lifecycle and local/staging concurrency tests are complete.
