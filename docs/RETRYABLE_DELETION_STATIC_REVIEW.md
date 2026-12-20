@@ -175,3 +175,20 @@ No code or production settings were changed for these findings. They are documen
 - It proposes a waiting state rather than holding an Edge Function open while signed URLs expire.
 - It includes text-message/child-row write paths and a same-order row-locking rule.
 - No application code, SQL migration, production database, Storage object, or project setting was changed. The race remains open until implementation and staging verification.
+
+### Atomic request write-lease migration draft — static inspection
+
+Added `supabase/migrations/20261221_atomic_request_write_leases.sql`. Ten source-level assertions passed:
+
+1. Lease table RLS enabled.
+2. Direct lease-table client access revoked.
+3. Voice upload lease RPC locks parent request.
+4. Voice commit RPC checks deletion marker.
+5. Text-message RPC serializes on parent request.
+6. Call-start lease RPC exists.
+7. Deletion claim creates audit + job and marks parent within one transaction.
+8. Active paid conversation deletion is blocked.
+9. Deletion-claim RPC execution granted to service_role.
+10. Design document maps current direct-write integration points.
+
+**Scope limitation:** These are textual assertions over the draft SQL and design only. PostgreSQL has not compiled or executed this migration; RPC grants, lock behavior, transaction rollback, schema compatibility, and concurrency remain unverified. The Edge Function still uses its old direct-write paths and has not yet been updated to call these RPCs. Do not apply the migration or enable deletion until that integration and local concurrency tests are complete.
