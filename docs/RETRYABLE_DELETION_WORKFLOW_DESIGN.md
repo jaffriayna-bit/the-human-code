@@ -11,7 +11,7 @@ The current draft removes Storage objects and then deletes the parent database r
 Add a service-role-only `privacy_deletion_jobs` table. Each owner-authorized deletion creates one durable job containing:
 - record type and UUID;
 - the validated Storage object paths captured at request time;
-- state: `pending_storage`, `storage_removed`, `deleted`, or `failed`;
+- state: `pending_storage`, `storage_removed`, or `deleted`; failures are represented by `last_error` and the linked audit outcome, while the job remains at its last durable phase;
 - attempt count, last safe error code/message, created/updated timestamps;
 - requesting owner ID.
 
@@ -25,7 +25,7 @@ Do not store question text, answers, tracking tokens, signed URLs, audio content
 4. In `pending_storage`, remove only the captured validated objects. On success, persist `storage_removed`.
 5. In `storage_removed`, delete the parent row. Existing foreign-key cascades remove related database rows.
 6. Persist `deleted` and close the audit entry.
-7. If a step fails, persist `failed` plus a bounded safe error. Owner can retry the same job; retry resumes from the persisted state rather than rebuilding the operation from a potentially changed parent row.
+7. If a step fails, persist a bounded safe error in `last_error`, clear the processing lock, and mark the linked audit outcome `failed`. Keep the job at its last durable phase so the owner can retry from that phase.
 
 ## Important crash window
 
@@ -54,7 +54,7 @@ Staff accounts must receive 403 for all three actions. No public endpoint may re
 1. Owner starts deletion; job and audit row are created.
 2. Staff and unauthenticated callers cannot create, read, or retry jobs.
 3. Storage failure leaves parent DB row intact and job retryable.
-4. DB delete failure after Storage success leaves job in `storage_removed` or `failed` with a resumable state.
+4. DB delete failure after Storage success leaves the job in `storage_removed` with a safe `last_error` and a failed audit outcome; retry resumes at the database phase.
 5. Retry after DB failure deletes the parent row without requiring the original audio to be present.
 6. Simulated crash after Storage removal but before state update; verify missing-object retry behavior.
 7. Repeated retry after `deleted` is harmless and returns already-completed status.
