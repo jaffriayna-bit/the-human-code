@@ -276,20 +276,46 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         .select("id,status").eq("request_id", request.id).maybeSingle();
       if (currentError) throw currentError;
       if (current && ["ringing", "active"].includes(current.status)) return json({ error: "A call is already ringing or active.", call: current }, 409);
+
+      const { data: leaseRows, error: leaseError } = await db.rpc("begin_question_call_start", {
+        p_request_id: request.id,
+      });
+      if (leaseError) throw leaseError;
+      const lease = Array.isArray(leaseRows) ? leaseRows[0] : leaseRows;
+      if (!lease?.lease_id) throw new Error("Could not acquire the call-start lease.");
+
       const roomName = "human-code-" + request.id.slice(0, 8) + "-" + crypto.randomUUID().slice(0, 8);
       const expiresAt = Math.floor(Date.now() / 1000) + 3600;
-      const room = await dailyRequest("/rooms", {
-        name: roomName, privacy: "private",
-        properties: { exp: expiresAt, max_participants: 2, start_video_off: true, enable_screenshare: false, enable_recording: false },
-      });
-      const { error: roomError } = await db.from("question_requests")
-        .update({ daily_room_name: room.name, daily_room_url: room.url, updated_at: new Date().toISOString() }).eq("id", request.id);
-      if (roomError) throw roomError;
-      const { data: session, error: sessionError } = await db.from("question_call_sessions")
-        .upsert({ request_id: request.id, initiated_by: initiator, status: "ringing", started_at: new Date().toISOString(), updated_at: new Date().toISOString(), ended_at: null }, { onConflict: "request_id" })
-        .select("id,status,initiated_by,started_at").single();
-      if (sessionError) throw sessionError;
-      return json({ call: session });
+      let createdRoomName: string | null = null;
+      try {
+        const room = await dailyRequest("/rooms", {
+          name: roomName, privacy: "private",
+          properties: { exp: expiresAt, max_participants: 2, start_video_off: true, enable_screenshare: false, enable_recording: false },
+        });
+        createdRoomName = String(room?.name ?? roomName);
+        const { data: sessionId, error: finishError } = await db.rpc("finish_question_call_start", {
+          p_request_id: request.id, p_lease_id: lease.lease_id, p_initiated_by: initiator,
+          p_room_name: String(room.name), p_room_url: String(room.url),
+        });
+        if (finishError) throw finishError;
+        if (!sessionId) throw new Error("Call session finalization did not return an ID.");
+        const { data: session, error: sessionError } = await db.from("question_call_sessions")
+          .select("id,status,initiated_by,started_at").eq("id", sessionId).single();
+        if (sessionError) throw sessionError;
+        return json({ call: session });
+      } catch (callFailure) {
+        if (createdRoomName && dailyApiKey) {
+          try {
+            const cleanup = await fetch("https://api.daily.co/v1/rooms/" + encodeURIComponent(createdRoomName), {
+              method: "DELETE", headers: { "Authorization": "Bearer " + dailyApiKey },
+            });
+            if (!cleanup.ok && cleanup.status !== 404) console.error("Daily orphan room cleanup needs review:", cleanup.status);
+          } catch (cleanupFailure) {
+            console.error("Daily orphan room cleanup request failed.");
+          }
+        }
+        throw callFailure;
+      }
     };
     const getCallState = async (request: any) => {
       if (!request || !["payment_confirmed", "conversation_completed"].includes(request.status)) return null;
