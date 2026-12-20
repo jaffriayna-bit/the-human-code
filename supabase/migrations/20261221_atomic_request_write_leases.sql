@@ -425,6 +425,7 @@ create table if not exists public.question_inbox_upload_leases (
   issued_at timestamptz not null default now(),
   expires_at timestamptz not null,
   attached_request_id uuid null references public.question_requests(id) on delete set null,
+  consumed_at timestamptz null,
   created_at timestamptz not null default now(),
   constraint question_inbox_upload_path_check check (
     storage_path ~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\.(webm|ogg|mp4|mp3|wav)$'
@@ -433,7 +434,7 @@ create table if not exists public.question_inbox_upload_leases (
 
 create index if not exists question_inbox_upload_leases_expiry_idx
   on public.question_inbox_upload_leases(expires_at)
-  where attached_request_id is null;
+  where attached_request_id is null and consumed_at is null;
 
 alter table public.question_inbox_upload_leases enable row level security;
 revoke all on table public.question_inbox_upload_leases from public, anon, authenticated;
@@ -513,7 +514,7 @@ begin
       where l.id = p_upload_lease_id
       for update;
 
-    if not found or v_lease.attached_request_id is not null
+    if not found or v_lease.consumed_at is not null or v_lease.attached_request_id is not null
        or v_lease.storage_path <> p_audio_path
        or v_lease.mime_type <> p_audio_mime_type
        or v_lease.duration_seconds <> p_audio_duration_seconds
@@ -537,7 +538,7 @@ begin
 
   if p_audio_path is not null then
     update public.question_inbox_upload_leases
-      set attached_request_id = v_request.id
+      set attached_request_id = v_request.id, consumed_at = now()
       where id = p_upload_lease_id;
 
     insert into public.question_request_write_leases(
