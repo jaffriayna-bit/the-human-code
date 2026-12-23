@@ -324,6 +324,18 @@ begin
     return false;
   end if;
 
+  -- A conversation cannot be marked complete while its Daily call is
+  -- still ringing or active. This also prevents deletion from racing
+  -- with an ongoing paid call.
+  if p_status = 'conversation_completed' and exists (
+    select 1
+      from public.question_call_sessions s
+      where s.request_id = p_request_id
+        and s.status in ('ringing', 'active')
+  ) then
+    return false;
+  end if;
+
   update public.question_requests
     set status = p_status,
         review_note = case when p_status in ('approved', 'rejected') then nullif(left(btrim(coalesce(p_review_note, '')), 1000), '') else review_note end,
@@ -371,6 +383,14 @@ begin
     raise exception 'deletion has already been claimed';
   end if;
   if v_status = 'payment_confirmed' then
+    raise exception 'active paid conversation must be closed before deletion';
+  end if;
+  if exists (
+    select 1
+      from public.question_call_sessions s
+      where s.request_id = p_request_id
+        and s.status in ('ringing', 'active')
+  ) then
     raise exception 'active paid conversation must be closed before deletion';
   end if;
 
