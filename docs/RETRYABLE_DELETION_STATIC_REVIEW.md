@@ -238,3 +238,12 @@ No migration was applied, no Edge Function deployed, no scheduled cleanup enable
 - The test suite now covers valid JSON, malformed JSON, invalid UTF-8, declared oversize, streamed oversize without Content-Length, malformed Content-Length, exact configured byte limit, and a body whose actual streamed size exceeds an understated Content-Length.
 - This is automated Deno-level verification of the parser only. It does not execute the Edge Function in Supabase, verify gateway/proxy body limits, or test audio upload end-to-end.
 - The atomic upload/deletion migration remains draft-only and has not been applied to staging or production.
+
+
+### Stale deletion-job claim recovery follow-up — 25 December 2026
+
+- Static review identified a malformed/recoverability edge case: a job with `is_processing = true` and `processing_started_at IS NULL` would not match the previous stale-claim filter.
+- Updated the claim filter to also match `processing_started_at IS NULL`, so such a job can be reclaimed instead of remaining stuck.
+- Source check for the new NULL-timestamp branch: **PASS**.
+- This is a branch-only Edge Function change. It does not change database state or prove concurrent claim safety under load.
+- The five-minute stale-claim threshold and concurrent retry behavior still require staging tests against the real schema and PostgREST update semantics.
