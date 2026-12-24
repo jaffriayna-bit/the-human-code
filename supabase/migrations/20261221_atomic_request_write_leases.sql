@@ -72,7 +72,7 @@ begin
     raise exception 'invalid sender';
   end if;
   if p_storage_path !~ ('^' || p_request_id::text ||
-      '/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\.(webm|ogg|mp4|mp3|wav)$') then
+      '/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}[.](webm|ogg|mp4|mp3|wav)$') then
     raise exception 'invalid storage path';
   end if;
 
@@ -493,7 +493,7 @@ create table if not exists public.question_inbox_upload_leases (
   consumed_at timestamptz null,
   created_at timestamptz not null default now(),
   constraint question_inbox_upload_path_check check (
-    storage_path ~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\.(webm|ogg|mp4|mp3|wav)$'
+    storage_path ~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}[.](webm|ogg|mp4|mp3|wav)$'
   )
 );
 
@@ -526,7 +526,7 @@ begin
     raise exception 'invalid voice upload metadata';
   end if;
   if p_storage_path is null
-     or p_storage_path !~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\.(webm|ogg|mp4|mp3|wav)$' then
+     or p_storage_path !~ '^question-inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}[.](webm|ogg|mp4|mp3|wav)$' then
     raise exception 'invalid inbox storage path';
   end if;
 
