@@ -151,3 +151,22 @@ The current `human-code-api/index.ts` confirms:
 7. Only after all gates pass, prepare a reviewable PR update. Production migration, function deployment, and PR merge remain separate actions requiring explicit approval.
 
 No executable SQL or Edge Function change is included in this follow-up note.
+
+
+## Verified Storage upload timing caveat (24 December 2026)
+
+Current Supabase Storage documentation confirms that `createSignedUploadUrl()` upload URLs are valid for **2 hours**. The current database inbox lease is **2 hours 5 minutes**, so it has a 5-minute nominal margin. However, Supabase's current Upload FAQ explicitly says a signed upload may still complete after token expiry when the final request was initiated and verified before expiry.
+
+Consequences:
+
+- The 5-minute lease margin is **not** proof that no upload can still be in flight when a lease becomes eligible.
+- Do not immediately delete a lease row merely because the Storage object is absent during the first cleanup attempt.
+- A missing-object result must leave a minimal tombstone/reconciliation record, with a later recheck after a documented quarantine interval. Do not let the first missing-object observation finalize the lease.
+- The quarantine interval must be selected only after verifying the app's maximum audio size, upload method, network/retry behavior, and any applicable Storage request-duration limits. Current docs establish the 2-hour token validity and the in-flight completion caveat, but do not establish a universal maximum completion delay.
+- If no defensible maximum in-flight completion window can be established, keep missing-object leases in a retryable tombstone state rather than claiming deterministic cleanup. A later sweep must still detect and remove an object that appeared after an earlier absence check.
+
+References reviewed:
+- Supabase JavaScript `createSignedUploadUrl` reference: signed upload URLs are valid for 2 hours.
+- Supabase Storage Upload FAQ (updated 29 November 2026): a signed upload can complete after expiry if its final request was initiated and verified before expiry.
+
+This timing caveat is a release blocker for the cleanup worker. It supersedes any earlier assumption that the 2h5m lease expiry alone makes an absent object safe to forget.
