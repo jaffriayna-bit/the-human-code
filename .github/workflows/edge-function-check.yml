@@ -29,3 +29,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check Human Code Edge Function
         run: deno check supabase/functions/human-code-api/index.ts
+      - name: Test bounded JSON request parser
+        run: deno test supabase/functions/human-code-api/request_body_test.ts
