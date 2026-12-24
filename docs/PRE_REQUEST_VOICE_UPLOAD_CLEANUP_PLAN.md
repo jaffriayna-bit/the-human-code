@@ -40,3 +40,27 @@ Status: design only; not deployed or applied to Supabase.
 ## Release gate
 
 Do not apply this migration or merge the draft PR until the cleanup flow is implemented, PostgreSQL validation passes, and the concurrency/retention tests above pass.
+
+
+## Follow-up implementation review (24 December 2026)
+
+The current Edge Function confirms the exact integration points:
+
+- `question_voice_prepare` creates the inbox lease with `begin_question_inbox_upload`, then calls Storage `createSignedUploadUrl(path)`. If signed URL creation fails, the lease row remains until expiry; the cleanup worker must handle this case.
+- `question_submit` commits the audio through `submit_question_request_with_audio`; the database transaction locks and consumes the lease while attaching the request. Cleanup must use the same row-level lock so it cannot race this submission.
+- The existing retention deletion worker is an owner-triggered request/scan deletion flow, not a scheduled maintenance worker. Its `processDeletionJob` uses an application-level stale-processing timestamp claim and Storage inventory reconciliation. It should not be reused as an inbox-lease sweeper without a separate atomic SQL claim protocol.
+- The existing admin action allowlist and owner-role guard are suitable integration patterns, but a maintenance action should be owner-only and must not be exposed to staff or anonymous callers.
+- The request-deletion preview counts request audio and voice messages, while the actual transactional claim is responsible for accounting for active upload leases. Keep inbox cleanup separate from request deletion so an attached or consumed lease is never swept as an orphan.
+
+### Required concurrency protocol before implementation
+
+1. SQL claim function selects only rows where `expires_at < now()`, `attached_request_id IS NULL`, and `consumed_at IS NULL`, using `FOR UPDATE SKIP LOCKED` and a bounded batch size.
+2. Claim state must be persisted before returning paths to the Edge Function. A claim lease/expiry is needed so a crashed worker does not strand rows indefinitely.
+3. Submission and cleanup must serialize on the same lease row. Submission must reject a lease currently claimed for cleanup; cleanup must re-check all eligibility predicates after acquiring the row lock.
+4. Before Storage removal, verify the exact `question-inbox/<uuid>.<allowed-extension>` path and verify no `question_requests.question_audio_path` references it.
+5. Storage object-not-found is treated as already cleaned; transient Storage errors release/expire the claim for retry. Do not delete the database lease row until Storage absence is confirmed and the reference/eligibility check is repeated.
+6. Batch results contain only aggregate counts and opaque lease IDs; never return or log audio, signed upload tokens, or signed URLs.
+
+### Current release status
+
+This remains a design/review note only. No cleanup SQL, Edge Function action, scheduled trigger, or database change has been added. The current project has not been PostgreSQL-validated. Do not merge or deploy until concurrency tests cover prepare-vs-cleanup, submit-vs-cleanup, worker-crash recovery, Storage failure/retry, and idempotent repeated execution.
