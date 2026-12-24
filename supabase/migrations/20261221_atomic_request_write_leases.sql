@@ -294,7 +294,7 @@ returns table(lease_id uuid, expires_at timestamptz)
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $$
 declare
   v_status text;
   v_deletion_requested_at timestamptz;
@@ -327,7 +327,7 @@ begin
 
   return query select v_lease_id, v_expiry;
 end;
-$;
+$$;
 
 revoke all on function public.begin_question_call_join(uuid) from public, anon, authenticated;
 grant execute on function public.begin_question_call_join(uuid) to service_role;
