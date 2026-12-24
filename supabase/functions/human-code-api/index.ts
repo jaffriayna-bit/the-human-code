@@ -12,48 +12,7 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-// A 9 MiB cap accommodates the current ~6 MiB audio upload after base64
-// expansion while preventing unbounded JSON bodies from being parsed in memory.
-const MAX_JSON_BODY_BYTES = 9 * 1024 * 1024;
-
-async function readJsonBodyLimited(req: Request): Promise<any> {
-  const declaredLength = Number(req.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_BODY_BYTES) {
-    throw new Error("REQUEST_BODY_TOO_LARGE");
-  }
-  if (!req.body) throw new Error("INVALID_JSON_BODY");
-
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_JSON_BODY_BYTES) {
-        await reader.cancel();
-        throw new Error("REQUEST_BODY_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new Error("INVALID_JSON_BODY");
-  }
-}
-
+import { readJsonBodyLimited } from "./request_body.ts";
 Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
