@@ -440,7 +440,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         .update({ is_processing: true, processing_started_at: new Date().toISOString(),
           attempt_count: Number(job.attempt_count ?? 0) + 1, last_error: null, updated_at: new Date().toISOString() })
         .eq("id", job.id).neq("state", "deleted")
-        .or("is_processing.eq.false,processing_started_at.lt." + staleBefore)
+        .or("is_processing.eq.false,processing_started_at.is.null,processing_started_at.lt." + staleBefore)
         .select("id,state,storage_paths,record_type,record_id,audit_id,not_before").maybeSingle();
       if (claimError) throw claimError;
       if (!claimed) return json({ error: "This deletion job is already being processed. Try again shortly." }, 409);
