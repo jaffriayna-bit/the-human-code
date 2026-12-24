@@ -26,7 +26,7 @@ alter table public.privacy_deletion_jobs
 create table if not exists public.question_request_write_leases (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null references public.question_requests(id) on delete cascade,
-  lease_type text not null check (lease_type in ('voice_upload', 'call_start')),
+  lease_type text not null check (lease_type in ('voice_upload', 'call_start', 'call_join')),
   storage_path text null,
   sender text null check (sender is null or sender in ('client', 'owner')),
   issued_at timestamptz not null default now(),
@@ -35,7 +35,7 @@ create table if not exists public.question_request_write_leases (
   created_at timestamptz not null default now(),
   constraint question_request_write_leases_path_check check (
     (lease_type = 'voice_upload' and storage_path is not null and sender is not null)
-    or (lease_type = 'call_start' and storage_path is null and sender is null)
+    or (lease_type in ('call_start', 'call_join') and storage_path is null and sender is null)
   )
 );
 
