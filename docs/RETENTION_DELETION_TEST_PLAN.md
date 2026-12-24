@@ -134,3 +134,18 @@ Implementation order once separately approved:
 7. Only then consider merge/deployment approval.
 
 Do not implement by adding only an `is_deleting` frontend flag or by locking the row only inside the deletion Edge Function. Every server write path must share the same database-enforced lock.
+
+## Pre-request voice-upload lease cleanup tests — added 25 December 2026
+
+The current migration stores first-step question audio under `question-inbox/<uuid>.<ext>` before a `question_requests` row exists. Submission attaches the lease to the new request and copies its expiry into a request write lease. The deletion worker's saved-path cleanup permits the `question-inbox` folder, while its fresh folder inventory scans the request-ID folder. Therefore the attached inbox path must remain in the job's saved path snapshot and must be tested explicitly.
+
+| Case | Setup / action | Expected result |
+|---|---|---|
+| Submitted inbox audio then delete | Prepare and upload synthetic audio under `question-inbox/`; submit using its lease; claim deletion before lease expiry | Job includes the exact inbox path and waits until the copied write-lease expiry |
+| Inbox object removal | After `not_before`, retry deletion | Saved `question-inbox/` path is safely existence-checked and removed; request row is not deleted before Storage cleanup succeeds |
+| Missing inbox object | Remove the synthetic inbox object before retry | Missing object is treated idempotently; job can proceed only after the final request-folder reconciliation succeeds |
+| Unsubmitted expired inbox upload | Prepare an upload but never submit it; allow its lease to expire | No request row is created; verify a future orphan-cleanup worker can reconcile and remove the object without deleting a still-valid upload |
+| Inbox path mismatch | Submit a path or metadata that differs from the registered lease | RPC rejects the submission; no request is created and no unrelated path is attached |
+| Two submissions using one lease | Submit the same lease concurrently from two synthetic requests | Row lock and consumed/attached checks allow at most one request to attach the upload |
+
+**Static review note:** the current request-deletion job does not independently sweep unattached rows from `question_inbox_upload_leases`. That requires a separate, lease-aware orphan cleanup process. Do not enable a broad bucket cleanup or delete unsubmitted audio until expiry, storage reconciliation, and race tests are implemented.
