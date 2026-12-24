@@ -211,3 +211,19 @@ One migration-level improvement was made: the atomic deletion-claim RPC now snap
 - The migration has not been applied or compiled against PostgreSQL. All integration remains draft-only.
 
 No production function, migration, or database was deployed or changed.
+
+
+## Pull-request CI recheck — 24 December 2026
+
+- Current PR head at the time of this check: `85ddf249f090c167703667e2841bf39ad69798e9`.
+- GitHub Actions run **#82** for this head completed with conclusion **success**.
+- Workflow: `Edge Function type check`; job: `deno-check`.
+- This confirms the current Edge Function entrypoint passes the configured Deno type-check workflow at this PR head.
+- It does **not** execute either SQL migration, validate PostgreSQL syntax/locking, exercise Supabase Storage, or prove retry/concurrency behavior.
+- The PR currently changes 13 files, including the app frontend, Edge Function, two retention/deletion migrations, and the three upload/write-lease migration files. All remain branch-only review changes.
+
+### Current release boundary
+
+The PR is still open and draft. The connected Supabase project metadata reports `ACTIVE_HEALTHY`, but the latest project issue-check response marked security, performance, and health checks unavailable because the project was reported hibernated. Therefore this recheck does not establish a clean live security/advisor result.
+
+No migration was applied, no Edge Function deployed, no scheduled cleanup enabled, and no production records or Storage objects changed by this CI recheck.
