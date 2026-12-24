@@ -332,6 +332,21 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!session || !["ringing", "active"].includes(session.status) || !request.daily_room_name || !request.daily_room_url) {
         return json({ error: "There is no live call to join. Start a call first." }, 409);
       }
+      // Serialize call joins against deletion and keep the deletion worker
+      // waiting while this short-lived meeting token may still be usable.
+      const { data: joinLeaseRows, error: joinLeaseError } = await db.rpc("begin_question_call_join", {
+        p_request_id: request.id,
+      });
+      if (joinLeaseError) {
+        const message = String(joinLeaseError.message ?? "");
+        if (/not accepting call joins|no active call/i.test(message)) {
+          return json({ error: "This call is no longer accepting participants." }, 409);
+        }
+        throw joinLeaseError;
+      }
+      const joinLease = Array.isArray(joinLeaseRows) ? joinLeaseRows[0] : joinLeaseRows;
+      if (!joinLease?.lease_id) throw new Error("Could not acquire the call-join lease.");
+
       const exp = Math.floor(Date.now() / 1000) + 3600;
       const tokenResult = await dailyRequest("/meeting-tokens", { properties: {
         room_name: request.daily_room_name, exp, eject_at_token_exp: true,
