@@ -64,3 +64,68 @@ The current Edge Function confirms the exact integration points:
 ### Current release status
 
 This remains a design/review note only. No cleanup SQL, Edge Function action, scheduled trigger, or database change has been added. The current project has not been PostgreSQL-validated. Do not merge or deploy until concurrency tests cover prepare-vs-cleanup, submit-vs-cleanup, worker-crash recovery, Storage failure/retry, and idempotent repeated execution.
+
+
+## SQL protocol design (review draft, not executable migration)
+
+Inspection of the current migration confirms that `question_inbox_upload_leases` has no cleanup state, and `submit_question_request_with_audio` locks the lease row before attaching it. The following is the proposed contract for the next schema change.
+
+### 1. Add fenced cleanup-claim fields
+
+Add nullable fields to `question_inbox_upload_leases`:
+
+- `cleanup_claim_token uuid`
+- `cleanup_claim_expires_at timestamptz`
+- `cleanup_attempt_count integer not null default 0`
+- `cleanup_last_error text null` (short, sanitized operational category only; no signed URLs or audio data)
+
+Add a partial index over `expires_at` for unattached, unconsumed rows that are eligible for cleanup. Keep RLS enabled and direct table access revoked from `public`, `anon`, and `authenticated`; grant only the trusted service role the table access needed by the Edge Function.
+
+### 2. Claim RPC contract
+
+An owner-authorized Edge Function calls a service-role-only RPC with a small bounded batch size. In one transaction, the RPC:
+
+- selects rows with `expires_at < now()`, no attachment, no consumption, and no `question_requests.question_audio_path` reference;
+- locks candidates with `FOR UPDATE SKIP LOCKED`;
+- assigns a fresh random claim token, a short claim expiry, and increments the attempt count;
+- returns only lease ID, storage path, and claim token to the trusted Edge Function.
+
+The RPC must clamp the requested batch size to a conservative maximum (for example, 25) rather than trusting caller input. It must never claim a row with an active claim unless that claim has expired. Reclaiming an expired claim replaces its token, which fences the old worker from finalizing the row.
+
+### 3. Submission must reject cleanup-claimed leases
+
+Update `submit_question_request_with_audio` to keep its existing `SELECT ... FOR UPDATE` and reject a lease whenever `cleanup_claim_token IS NOT NULL`. This is deliberately conservative: even an expired claim blocks submission until a cleanup worker either releases it or completes it. The worker's reclaim path can replace an expired token, but no user submission can race cleanup.
+
+The lock establishes the ordering:
+- If submission locks and attaches first, the cleanup claimant later sees `attached_request_id` / `consumed_at` and skips it.
+- If cleanup claims first, submission later sees the claim token and fails safely without creating a request.
+
+### 4. Storage removal and finalization
+
+For each claimed lease, the worker must:
+
+1. Revalidate the exact inbox path format and claim token.
+2. Re-check that the lease is still expired, unattached, unconsumed, and not referenced by any request.
+3. Attempt removal of the single object. Treat a confirmed missing object as success; treat other Storage errors as retryable.
+4. Re-check the lease and request reference after Storage removal.
+5. Call a finalize RPC that deletes the lease row only when the claim token still matches and all eligibility predicates still hold.
+
+If Storage removal fails, call a release/failure RPC conditioned on the same claim token. Clear the claim, preserve the lease row, and store only a sanitized error category. If the Edge Function crashes, the claim becomes reclaimable after its expiry. Finalization and failure updates must be conditional on the current token so a stale worker cannot overwrite a newer worker's state.
+
+### 5. RPC privilege boundary
+
+All claim, finalize, and failure/release functions should be `SECURITY INVOKER`, use an empty `search_path`, and be executable only by `service_role`. Do not introduce a `SECURITY DEFINER` function in the exposed `public` schema for this worker. The Edge Function must separately enforce the existing owner-only role check before invoking the RPCs.
+
+### 6. Tests required before merge
+
+- Expired unattached lease is claimed once; concurrent claimant skips it.
+- Unexpired lease is not claimed.
+- Attached/consumed lease is never claimed.
+- Existing request path reference blocks claim and finalization.
+- Submit wins row lock: cleanup skips attached lease.
+- Cleanup wins row lock: submission rejects claimed lease and creates no request.
+- Expired worker claim is reclaimable with a new token; old token cannot finalize or release it.
+- Storage missing-object result is idempotent success; transient Storage failure retains the lease for retry.
+- Batch size is clamped; repeated runs are bounded and safe.
+
+This design is not yet SQL or a deployable implementation. A real migration must be generated through the Supabase CLI workflow, then tested against a disposable PostgreSQL database before the branch is considered merge-ready.
