@@ -227,3 +227,14 @@ No production function, migration, or database was deployed or changed.
 The PR is still open and draft. The connected Supabase project metadata reports `ACTIVE_HEALTHY`, but the latest project issue-check response marked security, performance, and health checks unavailable because the project was reported hibernated. Therefore this recheck does not establish a clean live security/advisor result.
 
 No migration was applied, no Edge Function deployed, no scheduled cleanup enabled, and no production records or Storage objects changed by this CI recheck.
+
+
+## Request-body parser regression CI — 24 December 2026
+
+- PR head: `dd5418d62159059a47c0630dbb8619bd788d8e04`.
+- GitHub Actions run **#97** (run ID `51648554141`) completed successfully.
+- Deno Edge Function type-check: **success**.
+- Bounded JSON request parser test step: **success**.
+- The test suite now covers valid JSON, malformed JSON, invalid UTF-8, declared oversize, streamed oversize without Content-Length, malformed Content-Length, exact configured byte limit, and a body whose actual streamed size exceeds an understated Content-Length.
+- This is automated Deno-level verification of the parser only. It does not execute the Edge Function in Supabase, verify gateway/proxy body limits, or test audio upload end-to-end.
+- The atomic upload/deletion migration remains draft-only and has not been applied to staging or production.
