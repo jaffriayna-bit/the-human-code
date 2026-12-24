@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "supabase/functions/human-code-api/**"
+      - "supabase/migrations/**"
       - ".github/workflows/edge-function-check.yml"
 
 permissions:
