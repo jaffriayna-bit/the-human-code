@@ -18,14 +18,16 @@
   const voicePanel=document.createElement("section");
   voicePanel.id="humanCodeVoiceChat";
   voicePanel.className="panel";
-  voicePanel.innerHTML='<p class="eyebrow">AI VOICE CONVERSATION</p><h2>Talk with THE HUMAN CODE</h2><p class="notice">Speak naturally and hear an AI response. Microphone access is controlled by your browser. This is non-clinical; messages are processed for the reply and are not saved in the app database.</p><div class="quizfoot"><button id="hcVoiceStart" class="primary" type="button">Start speaking</button><button id="hcVoiceStop" class="ghost" type="button" disabled>Stop</button></div><p id="hcVoiceStatus" class="voice-status" role="status">Tap Start speaking, allow microphone access, and talk.</p><div id="hcVoiceTranscript" class="notice"></div><div id="hcVoiceReply" class="story-preview" aria-live="polite"></div><div class="quizfoot"><input id="hcVoiceTyped" type="text" maxlength="3000" placeholder="Or type a message…" style="flex:1;min-width:0"><button id="hcVoiceSend" class="ghost" type="button">Send</button></div><button id="hcVoiceMute" class="ghost" type="button">Mute spoken replies</button>';
+  voicePanel.innerHTML='<p class="eyebrow">AI VOICE CONVERSATION</p><h2>Talk with THE HUMAN CODE</h2><p class="notice">Speak naturally and hear an AI response. Speech is converted to text by your browser speech-recognition service; the resulting transcript or typed message is sent to Groq AI for a reply. This is non-clinical and is not saved in the app database.</p><label class="consent"><input id="hcVoiceConsent" type="checkbox"><span>I consent to send my typed message or speech-recognized transcript to Groq AI for a response. I understand that the browser speech-recognition service may process my speech to create the transcript.</span></label><div class="quizfoot"><button id="hcVoiceStart" class="primary" type="button">Start speaking</button><button id="hcVoiceStop" class="ghost" type="button" disabled>Stop</button></div><p id="hcVoiceStatus" class="voice-status" role="status">Tap Start speaking, allow microphone access, and talk.</p><div id="hcVoiceTranscript" class="notice"></div><div id="hcVoiceReply" class="story-preview" aria-live="polite"></div><div class="quizfoot"><input id="hcVoiceTyped" type="text" maxlength="3000" placeholder="Or type a message…" style="flex:1;min-width:0"><button id="hcVoiceSend" class="ghost" type="button">Send</button></div><button id="hcVoiceMute" class="ghost" type="button">Mute spoken replies</button>';
   document.getElementById("storyDecoding").after(voicePanel);
   const vStart=voicePanel.querySelector("#hcVoiceStart"),vStop=voicePanel.querySelector("#hcVoiceStop"),vStatus=voicePanel.querySelector("#hcVoiceStatus"),vTranscript=voicePanel.querySelector("#hcVoiceTranscript"),vReply=voicePanel.querySelector("#hcVoiceReply"),vTyped=voicePanel.querySelector("#hcVoiceTyped"),vSend=voicePanel.querySelector("#hcVoiceSend"),vMute=voicePanel.querySelector("#hcVoiceMute");
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   let recognition=null, voiceHistory=[],voiceMuted=false,voiceBusy=false;
   vMute.addEventListener("click",()=>{voiceMuted=!voiceMuted;vMute.textContent=voiceMuted?"Enable spoken replies":"Mute spoken replies";if(voiceMuted&&window.speechSynthesis)window.speechSynthesis.cancel();});
+  const voiceConsent=voicePanel.querySelector("#hcVoiceConsent");
   const sendVoiceText=async(raw)=>{
     const messageText=String(raw||"").trim();if(!messageText||voiceBusy)return;
+    if(!voiceConsent.checked){vStatus.textContent="Please give consent before sending a message to Groq AI.";return;}
     voiceBusy=true;vSend.disabled=true;vStart.disabled=true;vStatus.textContent="Thinking…";vTranscript.textContent="You: "+messageText;
     try{
       const authClient=window.humanCodeAuthClient;if(!authClient)throw new Error("Please log in first.");
@@ -44,6 +46,7 @@
   vSend.addEventListener("click",()=>{const value=vTyped.value.trim();if(value){vTyped.value="";sendVoiceText(value);}});
   vTyped.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();vSend.click();}});
   vStart.addEventListener("click",()=>{
+    if(!voiceConsent.checked){vStatus.textContent="Please give consent before using AI Voice.";return;}
     if(!SR){vStatus.textContent="Live speech recognition is not supported in this browser. You can type a message below.";return;}
     try{
       recognition=new SR();recognition.lang=navigator.language||"en-US";recognition.continuous=false;recognition.interimResults=true;
