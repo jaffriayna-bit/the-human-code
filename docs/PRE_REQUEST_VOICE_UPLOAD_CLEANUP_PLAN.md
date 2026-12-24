@@ -129,3 +129,25 @@ All claim, finalize, and failure/release functions should be `SECURITY INVOKER`,
 - Batch size is clamped; repeated runs are bounded and safe.
 
 This design is not yet SQL or a deployable implementation. A real migration must be generated through the Supabase CLI workflow, then tested against a disposable PostgreSQL database before the branch is considered merge-ready.
+
+
+## Edge Function integration findings (24 December 2026)
+
+The current `human-code-api/index.ts` confirms:
+
+- `question_voice_prepare` generates a UUID-based `question-inbox/<uuid>.<extension>` path, calls `begin_question_inbox_upload`, then calls `createSignedUploadUrl(path)`. If Storage URL creation returns an error, the handler throws and leaves the pre-request lease for later expiry cleanup.
+- `question_submit` validates the path, MIME, duration and lease UUID, checks that the object exists in Storage, then calls `submit_question_request_with_audio`. The SQL function locks the lease row and atomically attaches/consumes it.
+- The cleanup action should be added beside the existing owner-only `admin_retention_*` actions, but should have its own narrowly scoped action name and response schema. Do not piggyback on request-deletion jobs.
+- The prepare handler currently returns the lease expiry to the client, but the actual signed-upload token expiry is not explicitly configured in this call. Do not assume it is exactly equal to the database lease duration; verify the Supabase Storage API's current default/limits before changing either window.
+
+### Recommended implementation order
+
+1. Create a local disposable Supabase/Postgres environment and generate the migration through the Supabase CLI workflow. Do not invent a migration filename or apply anything to the connected production project.
+2. Add claim-token columns and service-role-only `SECURITY INVOKER` RPCs for claim, release/failure, and finalize. Keep all RPC search paths empty and revoke execution from public roles.
+3. Update `submit_question_request_with_audio` to reject a lease with an active cleanup claim while retaining its existing row lock.
+4. Add an owner-only Edge Function maintenance action with a hard-coded/constrained batch limit, strict path validation, per-object Storage removal, and token-fenced RPC calls.
+5. Add tests for SQL concurrency and Edge Function Storage behavior, including missing objects and transient failures.
+6. Run the migration and tests only in the disposable environment; inspect SQL and security advisors; run relevant Deno checks and GitHub Actions on the branch.
+7. Only after all gates pass, prepare a reviewable PR update. Production migration, function deployment, and PR merge remain separate actions requiring explicit approval.
+
+No executable SQL or Edge Function change is included in this follow-up note.
