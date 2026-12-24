@@ -287,6 +287,51 @@ begin
 end;
 $$;
 
+-- Serialize call joins against deletion claims. A join lease remains open
+-- for the meeting-token lifetime so deletion waits for any issued token.
+create or replace function public.begin_question_call_join(p_request_id uuid)
+returns table(lease_id uuid, expires_at timestamptz)
+language plpgsql
+security invoker
+set search_path = ''
+as $
+declare
+  v_status text;
+  v_deletion_requested_at timestamptz;
+  v_call_status text;
+  v_expiry timestamptz := now() + interval '2 hours 5 minutes';
+  v_lease_id uuid;
+begin
+  select q.status, q.deletion_requested_at
+    into v_status, v_deletion_requested_at
+    from public.question_requests q
+    where q.id = p_request_id
+    for update;
+
+  if not found or v_status <> 'payment_confirmed' or v_deletion_requested_at is not null then
+    raise exception 'request is not accepting call joins';
+  end if;
+
+  select s.status into v_call_status
+    from public.question_call_sessions s
+    where s.request_id = p_request_id
+    for update;
+
+  if not found or v_call_status not in ('ringing', 'active') then
+    raise exception 'there is no active call to join';
+  end if;
+
+  insert into public.question_request_write_leases(request_id, lease_type, expires_at)
+    values (p_request_id, 'call_join', v_expiry)
+    returning id into v_lease_id;
+
+  return query select v_lease_id, v_expiry;
+end;
+$;
+
+revoke all on function public.begin_question_call_join(uuid) from public, anon, authenticated;
+grant execute on function public.begin_question_call_join(uuid) to service_role;
+
 -- Serialize owner status transitions against deletion claim.
 create or replace function public.update_question_request_status(
   p_request_id uuid,
