@@ -32,4 +32,4 @@ jobs:
       - name: Test bounded JSON request parser
         run: deno test supabase/functions/human-code-api/request_body_test.ts
       - name: Test draft SQL source contracts (static only)
-        run: deno test supabase/migrations/tests/source_contract_test.ts
+        run: deno test --allow-read=./supabase/migrations,./docs supabase/migrations/tests/source_contract_test.ts
