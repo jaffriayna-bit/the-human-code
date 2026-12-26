@@ -50,3 +50,29 @@ Deno.test("call-start guard has a partial unique index for live leases", () => {
   assertMatch(callStartGuard, /where lease_type = 'call_start' and committed_at is null/i);
   assertMatch(callStartGuard, /for update/i);
 });
+
+const inboxCleanup = await Deno.readTextFile(
+  new URL("../20261226_inbox_audio_orphan_cleanup.sql", import.meta.url),
+);
+
+Deno.test("inbox cleanup claim locks lease rows and excludes consumed uploads", () => {
+  assertMatch(inboxCleanup, /for update of l skip locked/i);
+  assertMatch(inboxCleanup, /attached_request_id is null[\s\S]*?consumed_at is null/i);
+  assertMatch(inboxCleanup, /expires_at <= now\(\) - interval '24 hours'/i);
+});
+
+Deno.test("submission checks cleanup tombstone after locking upload lease", () => {
+  const body = functionBody(inboxCleanup, "submit_question_request_with_audio");
+  const lockAt = body.indexOf("for update");
+  const tombstoneAt = body.indexOf("from public.question_inbox_audio_cleanup");
+  const insertAt = body.indexOf("insert into public.question_requests");
+  assert(lockAt >= 0 && tombstoneAt > lockAt && insertAt > tombstoneAt);
+  assertMatch(body, /voice upload lease is quarantined for cleanup/i);
+});
+
+Deno.test("cleanup finalization is fenced and tombstones are retained", () => {
+  assertMatch(inboxCleanup, /claim_token is distinct from p_claim_token/i);
+  assertMatch(inboxCleanup, /not_before = now\(\) \+ interval '24 hours'/i);
+  assertMatch(inboxCleanup, /on delete restrict/i);
+  assertMatch(inboxCleanup, /revoke all on function public\.claim_question_inbox_audio_orphans/i);
+});
