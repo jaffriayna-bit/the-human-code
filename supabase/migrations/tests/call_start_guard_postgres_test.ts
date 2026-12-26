@@ -63,6 +63,35 @@ Deno.test("single active call-start guard blocks duplicates and permits expiry r
     );
     assertEquals(recovered.rows.length, 1);
     assert(recovered.rows[0].lease_id !== first.rows[0].lease_id);
+
+    let indexBlocked = false;
+    try {
+      await db.query(
+        `insert into public.question_request_write_leases
+          (request_id, lease_type, expires_at)
+         values ($1, 'call_start', now() + interval '2 hours')`,
+        [requestId],
+      );
+    } catch {
+      indexBlocked = true;
+    }
+    assert(indexBlocked, "the partial unique index must reject direct duplicate active leases");
+
+    const privileges = await db.query<{
+      service_can_execute: boolean;
+      anon_can_execute: boolean;
+      authenticated_can_execute: boolean;
+    }>(`
+      select
+        has_function_privilege('service_role', 'public.begin_question_call_start(uuid)', 'EXECUTE') as service_can_execute,
+        has_function_privilege('anon', 'public.begin_question_call_start(uuid)', 'EXECUTE') as anon_can_execute,
+        has_function_privilege('authenticated', 'public.begin_question_call_start(uuid)', 'EXECUTE') as authenticated_can_execute
+    `);
+    assertEquals(privileges.rows[0], {
+      service_can_execute: true,
+      anon_can_execute: false,
+      authenticated_can_execute: false,
+    });
   } finally {
     await db.close();
   }
