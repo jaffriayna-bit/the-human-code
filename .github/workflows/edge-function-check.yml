@@ -54,4 +54,4 @@ jobs:
       - name: Test inbox audio cleanup protocol in embedded PostgreSQL (not Supabase parity)
         run: deno test --allow-read supabase/migrations/tests/inbox_audio_cleanup_postgres_test.ts
       - name: Test inbox audio cleanup concurrency in PostgreSQL (multi-session; not Supabase parity)
-        run: deno test --allow-env=DATABASE_URL --allow-read --allow-net=localhost:5432 supabase/migrations/tests/inbox_audio_cleanup_concurrency_test.ts
+        run: deno test --allow-env --allow-read --allow-net=localhost:5432 supabase/migrations/tests/inbox_audio_cleanup_concurrency_test.ts
