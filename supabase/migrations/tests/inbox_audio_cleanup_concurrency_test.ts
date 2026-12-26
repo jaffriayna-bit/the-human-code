@@ -89,9 +89,6 @@ Deno.test({
     await db.unsafe(schema);
     await db.unsafe(migration);
 
-    await db.unsafe(schema);
-    await db.unsafe(migration);
-
     // Submission owns the lease row until transaction commit. SKIP LOCKED
     // must prevent cleanup from claiming it while the submit transaction is open.
     const submitFirstId = "11111111-1111-4111-8111-111111111111";
@@ -164,7 +161,7 @@ Deno.test({
       "33333333-3333-4333-8333-333333333333",
       "44444444-4444-4444-8444-444444444444",
     ];
-    for (const id of workerIds) await addLease(id, -25);
+    for (const id of workerIds) await addLease(staleFenceId, -25);
     const workerAReady = deferred();
     const workerBReady = deferred();
     const releaseWorkers = deferred();
@@ -189,8 +186,8 @@ Deno.test({
     await Promise.all([workerA, workerB]);
 
     // Reclaiming an expired claim rotates its fencing token; the stale token cannot finish.
-const id = "55555555-5555-4555-8555-555555555555";
-    await addLease(id, -25);
+    const staleFenceId = "55555555-5555-4555-8555-555555555555";
+    await addLease(staleFenceId, -25);
     const first = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
     assertEquals(first.length, 1);
     await db.unsafe(
@@ -212,13 +209,13 @@ const id = "55555555-5555-4555-8555-555555555555";
     assertEquals(current[0].accepted, true);
 
     // A concurrent claimant must skip a lease row locked by another session.
-const id = "66666666-6666-4666-8666-666666666666";
-    await addLease(id, -25);
+    const lockedLeaseId = "66666666-6666-4666-8666-666666666666";
+    await addLease(lockedLeaseId, -25);
     const claimed = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
     assertEquals(claimed.length, 1);
     await db.unsafe(
       "update public.question_inbox_audio_cleanup set claim_expires_at = now() - interval '1 second' where lease_id = $1",
-      [id],
+      [lockedLeaseId],
     );
 
     const lockReady = deferred();
@@ -226,7 +223,7 @@ const id = "66666666-6666-4666-8666-666666666666";
     const lockTx = db.begin(async (tx) => {
       await tx.unsafe(
         "select id from public.question_inbox_upload_leases where id = $1 for update",
-        [id],
+        [lockedLeaseId],
       );
       lockReady.resolve();
       await releaseLock.promise;
@@ -238,5 +235,3 @@ const id = "66666666-6666-4666-8666-666666666666";
     await lockTx;
   },
 });
-
-await db.end();
