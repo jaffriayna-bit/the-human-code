@@ -36,7 +36,7 @@ Deno.test("single active call-start guard blocks duplicates and permits expiry r
       [requestId],
     );
 
-    const first = await db.query(
+    const first = await db.query<{ lease_id: string; expires_at: string }>(
       "select * from public.begin_question_call_start($1)",
       [requestId],
     );
@@ -57,7 +57,7 @@ Deno.test("single active call-start guard blocks duplicates and permits expiry r
       [first.rows[0].lease_id],
     );
 
-    const recovered = await db.query(
+    const recovered = await db.query<{ lease_id: string; expires_at: string }>(
       "select * from public.begin_question_call_start($1)",
       [requestId],
     );
