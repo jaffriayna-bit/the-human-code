@@ -35,7 +35,7 @@ Deno.test("question submission locks the inbox lease before attaching it", () =>
 Deno.test("orphan contract never treats a null request id alone as orphan proof", () => {
   assertMatch(cleanupContract, /attached_request_id is null[\s\S]*?consumed_at is null/i);
   assertMatch(cleanupContract, /on delete set null/i);
-  assertMatch(cleanupContract, /consumed_at remains populated/i);
+  assert(cleanupContract.includes("consumed_at remains populated"), "consumed leases must remain distinguishable after parent deletion");
 });
 
 Deno.test("cleanup contract documents both sides of the shared lease-row lock", () => {
