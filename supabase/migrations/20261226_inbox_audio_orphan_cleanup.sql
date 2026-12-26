@@ -252,7 +252,7 @@ declare
   v_lease public.question_inbox_upload_leases%rowtype;
 begin
   if length(coalesce(p_question, '')) > 3000
-     or (length(trim(coalesce(p_question), '')) < 10 and p_audio_path is null) then
+     or (length(trim(coalesce(p_question, ''))) < 10 and p_audio_path is null) then
     raise exception 'question text is invalid';
   end if;
   if p_language is null or p_language not in ('en', 'ur')
