@@ -72,9 +72,25 @@ Deno.test("inbox audio cleanup tombstones, fences stale workers, and blocks late
     );
     assertEquals(stale.rows[0].accepted, false);
 
+    await db.query(
+      "update public.question_inbox_audio_cleanup set claim_expires_at = now() - interval '1 second' where id = $1",
+      [first.cleanup_id],
+    );
+    const expiredWorker = await db.query<{ accepted: boolean }>(
+      "select public.finish_question_inbox_audio_cleanup($1, $2, false, false, null) as accepted",
+      [first.cleanup_id, first.claim_token],
+    );
+    assertEquals(expiredWorker.rows[0].accepted, false, "an expired worker claim must be fenced");
+
+    const renewedClaim = await db.query<{ cleanup_id: string; claim_token: string }>(
+      "select * from public.claim_question_inbox_audio_orphans(10)",
+    );
+    assertEquals(renewedClaim.rows.length, 1);
+    assert(renewedClaim.rows[0].claim_token !== first.claim_token);
+
     const retryable = await db.query<{ accepted: boolean }>(
       "select public.finish_question_inbox_audio_cleanup($1, $2, false, false, 'storage_list_failed') as accepted",
-      [first.cleanup_id, first.claim_token],
+      [renewedClaim.rows[0].cleanup_id, renewedClaim.rows[0].claim_token],
     );
     assertEquals(retryable.rows[0].accepted, true);
 
