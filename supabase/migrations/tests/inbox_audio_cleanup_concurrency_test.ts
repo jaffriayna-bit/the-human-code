@@ -59,6 +59,17 @@ function deferred() {
   return { promise, resolve };
 }
 
+async function withTransaction<T>(fn: (tx: ReturnType<typeof postgres> extends never ? never : any) => Promise<T>) {
+  // A dedicated single-connection pool guarantees this transaction owns one
+  // physical PostgreSQL session. Separate calls create independent sessions.
+  const session = postgres(url!, { max: 1, idle_timeout: 5, connect_timeout: 10 });
+  try {
+    return await session.begin(fn);
+  } finally {
+    await session.end({ timeout: 5 });
+  }
+}
+
 async function addLease(id: string, hoursFromNow: number) {
   await db.unsafe(
     `insert into public.question_inbox_upload_leases
@@ -95,7 +106,7 @@ Deno.test({
     await addLease(submitFirstId, 1);
     const submitLocked = deferred();
     const releaseSubmit = deferred();
-    const submitTx = db.begin(async (tx) => {
+    const submitTx = withTransaction(async (tx) => {
       await tx.unsafe(
         `select * from public.submit_question_request_with_audio(
           $1, $2, 'audio/webm', 45, 'en', 'voice_messages', $3
@@ -120,7 +131,7 @@ Deno.test({
     const cleanupLocked = deferred();
     const releaseCleanup = deferred();
     let claimed: any[] = [];
-    const cleanupTx = db.begin(async (tx) => {
+    const cleanupTx = withTransaction(async (tx) => {
       claimed = await tx.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
       cleanupLocked.resolve();
       await releaseCleanup.promise;
@@ -129,7 +140,7 @@ Deno.test({
     assertEquals(claimed.length, 1);
     assertEquals(claimed[0].lease_id, cleanupFirstId);
 
-    const submitter = db.begin(async (tx) => {
+    const submitter = withTransaction(async (tx) => {
       await tx.unsafe("set local application_name = 'cleanup-race-submitter'");
       return await tx.unsafe(
         `select * from public.submit_question_request_with_audio(
@@ -167,13 +178,13 @@ Deno.test({
     const releaseWorkers = deferred();
     let batchA: any[] = [];
     let batchB: any[] = [];
-    const workerA = db.begin(async (tx) => {
+    const workerA = withTransaction(async (tx) => {
       batchA = await tx.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
       workerAReady.resolve();
       await releaseWorkers.promise;
     });
     await workerAReady.promise;
-    const workerB = db.begin(async (tx) => {
+    const workerB = withTransaction(async (tx) => {
       batchB = await tx.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
       workerBReady.resolve();
       await releaseWorkers.promise;
@@ -220,7 +231,7 @@ Deno.test({
 
     const lockReady = deferred();
     const releaseLock = deferred();
-    const lockTx = db.begin(async (tx) => {
+    const lockTx = withTransaction(async (tx) => {
       await tx.unsafe(
         "select id from public.question_inbox_upload_leases where id = $1 for update",
         [lockedLeaseId],
