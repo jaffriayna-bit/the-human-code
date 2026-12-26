@@ -50,8 +50,8 @@ const schema = `
 const migration = (await Deno.readTextFile(
   new URL("../20261226_inbox_audio_orphan_cleanup.sql", import.meta.url),
 ))
-  .replace(/^\\s*begin;\\s*/i, "")
-  .replace(/\\s*commit;\\s*$/i, "");
+  .replace(/^\s*begin;\s*/i, "")
+  .replace(/\s*commit;\s*$/i, "");
 
 function deferred() {
   let resolve!: () => void;
