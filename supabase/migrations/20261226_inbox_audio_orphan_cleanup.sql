@@ -276,17 +276,22 @@ begin
        or v_lease.attached_request_id is not null
        or v_lease.storage_path <> p_audio_path
        or v_lease.mime_type <> p_audio_mime_type
-       or v_lease.duration_seconds <> p_audio_duration_seconds
-       or v_lease.expires_at <= now() then
-      raise exception 'voice upload lease is invalid, expired, or already attached';
+       or v_lease.duration_seconds <> p_audio_duration_seconds then
+      raise exception 'voice upload lease is invalid or already attached';
     end if;
 
+    -- Check the tombstone before expiry so a cleanup race is reported as
+    -- quarantine even though orphan-eligible leases are necessarily expired.
     if exists (
       select 1
         from public.question_inbox_audio_cleanup c
         where c.lease_id = p_upload_lease_id
     ) then
       raise exception 'voice upload lease is quarantined for cleanup';
+    end if;
+
+    if v_lease.expires_at <= now() then
+      raise exception 'voice upload lease is invalid or expired';
     end if;
   elsif p_upload_lease_id is not null or p_audio_mime_type is not null
         or p_audio_duration_seconds is not null then
