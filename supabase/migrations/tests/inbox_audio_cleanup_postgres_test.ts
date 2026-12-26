@@ -66,13 +66,13 @@ Deno.test("inbox audio cleanup tombstones, fences stale workers, and blocks late
     assertEquals(first.lease_id, orphanId);
     assertEquals(first.storage_path, orphanPath);
 
-    const stale = await db.query(
+    const stale = await db.query<{ accepted: boolean }>(
       "select public.finish_question_inbox_audio_cleanup($1, $2, false, false, null) as accepted",
       [first.cleanup_id, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"],
     );
     assertEquals(stale.rows[0].accepted, false);
 
-    const retryable = await db.query(
+    const retryable = await db.query<{ accepted: boolean }>(
       "select public.finish_question_inbox_audio_cleanup($1, $2, false, false, 'storage_list_failed') as accepted",
       [first.cleanup_id, first.claim_token],
     );
@@ -87,7 +87,7 @@ Deno.test("inbox audio cleanup tombstones, fences stale workers, and blocks late
     assertEquals(reclaimed.rows.length, 1);
     assert(reclaimed.rows[0].claim_token !== first.claim_token, "reclaim must rotate the fencing token");
 
-    const removed = await db.query(
+    const removed = await db.query<{ accepted: boolean }>(
       "select public.finish_question_inbox_audio_cleanup($1, $2, true, true, null) as accepted",
       [reclaimed.rows[0].cleanup_id, reclaimed.rows[0].claim_token],
     );
@@ -100,7 +100,7 @@ Deno.test("inbox audio cleanup tombstones, fences stale workers, and blocks late
       "select * from public.claim_question_inbox_audio_orphans(10)",
     );
     assertEquals(verify.rows.length, 1);
-    const missing = await db.query(
+    const missing = await db.query<{ accepted: boolean }>(
       "select public.finish_question_inbox_audio_cleanup($1, $2, false, false, null) as accepted",
       [reclaimed.rows[0].cleanup_id, verify.rows[0].claim_token],
     );
