@@ -137,3 +137,17 @@ Before executable SQL or worker code is written:
 7. Keep the worker and scheduler disabled until explicit release approval.
 
 No migration, Edge Function, scheduler, Storage deletion, or production data change is authorized by this design.
+
+
+## Critical integration gap confirmed by source review (26 December 2026)
+
+The current `submit_question_request_with_audio` RPC locks the `question_inbox_upload_leases` row with `FOR UPDATE`, then checks `consumed_at`, `attached_request_id`, path, metadata, and expiry. It does **not** yet check for an active orphan-cleanup tombstone/claim.
+
+Therefore the serialization protocol described above is a required future code change, not a property of the current branch:
+
+1. Add the cleanup/tombstone table and its unique lease/path constraints.
+2. Change `submit_question_request_with_audio` so that, after it locks the inbox lease row, it also checks for a cleanup tombstone/active claim for that lease and rejects attachment if cleanup has begun.
+3. Implement the cleanup-claim RPC so that it locks the same inbox lease row first, in the same lock order, then checks unattached/unconsumed state and creates/claims the tombstone in the same transaction.
+4. Keep all RPCs service-role-only and test the two race orderings using two independent staging database sessions.
+
+Until both RPC changes are present and tested, the cleanup worker must remain unimplemented/disabled. A Storage list-before-delete check is not a substitute for this database serialization.
