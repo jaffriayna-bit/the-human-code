@@ -47,9 +47,11 @@ const schema = `
   );
 `;
 
-const migration = await Deno.readTextFile(
+const migration = (await Deno.readTextFile(
   new URL("../20261226_inbox_audio_orphan_cleanup.sql", import.meta.url),
-);
+))
+  .replace(/^\\s*begin;\\s*/i, "")
+  .replace(/\\s*commit;\\s*$/i, "");
 
 function deferred() {
   let resolve!: () => void;
@@ -80,10 +82,13 @@ async function waitForLock(applicationName: string) {
 }
 
 Deno.test({
-  name: "real PostgreSQL: submit and cleanup serialize; workers claim distinct rows",
+  name: "real PostgreSQL: inbox audio cleanup concurrency and fencing",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
+    await db.unsafe(schema);
+    await db.unsafe(migration);
+
     await db.unsafe(schema);
     await db.unsafe(migration);
 
@@ -182,17 +187,9 @@ Deno.test({
     assert(batchA[0].lease_id !== batchB[0].lease_id, "workers must not claim the same lease");
     releaseWorkers.resolve();
     await Promise.all([workerA, workerB]);
-  },
-});
 
-Deno.test({
-  name: "real PostgreSQL: stale cleanup claim token is fenced after reclaim",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await db.unsafe(schema);
-    await db.unsafe(migration);
-    const id = "55555555-5555-4555-8555-555555555555";
+    // Reclaiming an expired claim rotates its fencing token; the stale token cannot finish.
+const id = "55555555-5555-4555-8555-555555555555";
     await addLease(id, -25);
     const first = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
     assertEquals(first.length, 1);
@@ -213,17 +210,9 @@ Deno.test({
       [second[0].cleanup_id, second[0].claim_token],
     );
     assertEquals(current[0].accepted, true);
-  },
-});
 
-Deno.test({
-  name: "real PostgreSQL: claim skips a lease row locked by another session",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await db.unsafe(schema);
-    await db.unsafe(migration);
-    const id = "66666666-6666-4666-8666-666666666666";
+    // A concurrent claimant must skip a lease row locked by another session.
+const id = "66666666-6666-4666-8666-666666666666";
     await addLease(id, -25);
     const claimed = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
     assertEquals(claimed.length, 1);
@@ -250,3 +239,4 @@ Deno.test({
   },
 });
 
+await db.end();
