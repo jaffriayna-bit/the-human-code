@@ -149,3 +149,24 @@ The current migration stores first-step question audio under `question-inbox/<uu
 | Two submissions using one lease | Submit the same lease concurrently from two synthetic requests | Row lock and consumed/attached checks allow at most one request to attach the upload |
 
 **Static review note:** the current request-deletion job does not independently sweep unattached rows from `question_inbox_upload_leases`. That requires a separate, lease-aware orphan cleanup process. Do not enable a broad bucket cleanup or delete unsubmitted audio until expiry, storage reconciliation, and race tests are implemented.
+
+
+## Single active call-start lease guard — added 26 December 2026
+
+Draft migration: `20261226_single_active_call_start_lease.sql`. These tests are mandatory in an isolated staging project after all preceding migrations are applied in order.
+
+| Case | Setup / action | Expected result |
+|---|---|---|
+| Two simultaneous starts | Use one synthetic `payment_confirmed` request; invoke `begin_question_call_start` from two independent DB sessions at the same time | Exactly one receives a lease; the other is rejected as already in progress. Exactly one uncommitted `call_start` lease exists |
+| Unique-index backstop | In staging, attempt a second uncommitted `call_start` lease for the same request through a controlled SQL test | Unique index rejects the duplicate even if an application-level check is bypassed |
+| Different requests | Start calls simultaneously for two different synthetic requests | Both can acquire their own leases; the guard is scoped to request_id |
+| Successful finalization | Acquire a lease, create a synthetic/mock room, call `finish_question_call_start` | Session is created/updated and the lease receives `committed_at`; a later start is governed by the active-session check and can be exercised after ending the session |
+| Abandoned start | Acquire a lease and do not finalize it | A second start is blocked while the lease is live; no second external Daily room is created |
+| Expired lease recovery | Set an unfinished lease expiry into the past in staging, then call begin again | Old lease is closed by setting `committed_at`; one new lease is issued |
+| Finalize expired lease | Attempt `finish_question_call_start` with an expired lease | RPC rejects finalization; Edge Function compensating cleanup removes any room it created, or records a cleanup failure for operator review |
+| Start versus deletion | Run call-start acquisition and deletion claim concurrently for the same synthetic request | Parent-row locking serializes the operations; only the operation permitted by the committed request state succeeds |
+| Room creation succeeds, finalization fails | Mock Daily room creation success, then force RPC finalization failure | Edge Function attempts Daily room deletion; verify no untracked room remains and capture failure handling |
+
+**Important limitation:** the lease is deliberately fail-closed. A failed or abandoned call start may block a retry until its 2h5m lease expires. This avoids issuing a duplicate external room while the earlier attempt's outcome is uncertain. Validate that operational trade-off before release; do not shorten the expiry without testing provider/network behavior.
+
+**Not yet tested:** all cases above are test specifications only. The migration has not been applied to staging, no synthetic call was created, and no Daily room was created or deleted.
