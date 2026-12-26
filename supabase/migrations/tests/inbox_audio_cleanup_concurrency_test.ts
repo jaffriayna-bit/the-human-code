@@ -161,7 +161,7 @@ Deno.test({
       "33333333-3333-4333-8333-333333333333",
       "44444444-4444-4444-8444-444444444444",
     ];
-    for (const id of workerIds) await addLease(staleFenceId, -25);
+    for (const id of workerIds) await addLease(id, -25);
     const workerAReady = deferred();
     const workerBReady = deferred();
     const releaseWorkers = deferred();
@@ -211,8 +211,8 @@ Deno.test({
     // A concurrent claimant must skip a lease row locked by another session.
     const lockedLeaseId = "66666666-6666-4666-8666-666666666666";
     await addLease(lockedLeaseId, -25);
-    const claimed = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
-    assertEquals(claimed.length, 1);
+    const lockClaim = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
+    assertEquals(lockClaim.length, 1);
     await db.unsafe(
       "update public.question_inbox_audio_cleanup set claim_expires_at = now() - interval '1 second' where lease_id = $1",
       [lockedLeaseId],
