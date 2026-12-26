@@ -52,12 +52,12 @@ begin
     raise exception 'request is not accepting call starts';
   end if;
 
-  update public.question_request_write_leases
+  update public.question_request_write_leases as l
     set committed_at = now()
-    where request_id = p_request_id
-      and lease_type = 'call_start'
-      and committed_at is null
-      and expires_at <= now();
+    where l.request_id = p_request_id
+      and l.lease_type = 'call_start'
+      and l.committed_at is null
+      and l.expires_at <= now();
 
   if exists (
     select 1
