@@ -103,9 +103,32 @@ Deno.test("inbox audio cleanup tombstones, fences stale workers, and blocks late
     assertEquals(reclaimed.rows.length, 1);
     assert(reclaimed.rows[0].claim_token !== first.claim_token, "reclaim must rotate the fencing token");
 
+    const removeFailed = await db.query<{ accepted: boolean }>(
+      "select public.finish_question_inbox_audio_cleanup($1, $2, true, false, null) as accepted",
+      [reclaimed.rows[0].cleanup_id, reclaimed.rows[0].claim_token],
+    );
+    assertEquals(removeFailed.rows[0].accepted, true);
+    const retryState = await db.query<{ state: string; last_error_code: string }>(
+      "select state, last_error_code from public.question_inbox_audio_cleanup where id = $1",
+      [reclaimed.rows[0].cleanup_id],
+    );
+    assertEquals(retryState.rows[0], {
+      state: "retryable_error",
+      last_error_code: "storage_remove_failed",
+    });
+
+    await db.exec(
+      "update public.question_inbox_audio_cleanup set not_before = now() - interval '1 second'",
+    );
+    const afterRemoveFailure = await db.query<{ cleanup_id: string; claim_token: string }>(
+      "select * from public.claim_question_inbox_audio_orphans(10)",
+    );
+    assertEquals(afterRemoveFailure.rows.length, 1);
+    assert(afterRemoveFailure.rows[0].claim_token !== reclaimed.rows[0].claim_token);
+
     const removed = await db.query<{ accepted: boolean }>(
       "select public.finish_question_inbox_audio_cleanup($1, $2, true, true, null) as accepted",
-      [reclaimed.rows[0].cleanup_id, reclaimed.rows[0].claim_token],
+      [afterRemoveFailure.rows[0].cleanup_id, afterRemoveFailure.rows[0].claim_token],
     );
     assertEquals(removed.rows[0].accepted, true);
 
