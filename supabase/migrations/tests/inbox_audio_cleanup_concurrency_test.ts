@@ -51,120 +51,137 @@ const migration = await Deno.readTextFile(
   new URL("../20261226_inbox_audio_orphan_cleanup.sql", import.meta.url),
 );
 
-async function addLease(id: string, hoursFromNow: number, path = `question-inbox/${id}.webm`) {
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+async function addLease(id: string, hoursFromNow: number) {
   await db.unsafe(
     `insert into public.question_inbox_upload_leases
       (id, storage_path, mime_type, duration_seconds, expires_at)
      values ($1, $2, 'audio/webm', 45, now() + ($3::text || ' hours')::interval)`,
-    [id, path, hoursFromNow],
+    [id, `question-inbox/${id}.webm`, hoursFromNow],
   );
 }
 
 async function waitForLock(applicationName: string) {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 100; i++) {
     const rows = await db.unsafe(
       `select wait_event_type from pg_stat_activity
        where application_name = $1 and state = 'active'`,
       [applicationName],
     );
     if (rows.some((row) => row.wait_event_type === "Lock")) return;
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await new Promise((resolve) => setTimeout(resolve, 30));
   }
   throw new Error(`connection ${applicationName} did not wait on a database lock`);
 }
 
 Deno.test({
-  name: "real PostgreSQL: submit and cleanup serialize on upload lease row",
+  name: "real PostgreSQL: submit and cleanup serialize; workers claim distinct rows",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
     await db.unsafe(schema);
     await db.unsafe(migration);
 
-    // Submission acquires the lease lock first. Cleanup must SKIP LOCKED;
-    // after submit commits, the consumed lease must never be claimed.
+    // Submission owns the lease row until transaction commit. SKIP LOCKED
+    // must prevent cleanup from claiming it while the submit transaction is open.
     const submitFirstId = "11111111-1111-4111-8111-111111111111";
     await addLease(submitFirstId, 1);
-    const submitTx = await db.reserve();
-    await submitTx.unsafe("begin");
-    await submitTx.unsafe(
-      "select id from public.question_inbox_upload_leases where id = $1 for update",
-      [submitFirstId],
-    );
-    await submitTx.unsafe(
-      `select * from public.submit_question_request_with_audio(
-        $1, $2, 'audio/webm', 45, 'en', 'voice_messages', $3
-      )`,
-      ["Question while submit holds the lease", `question-inbox/${submitFirstId}.webm`, submitFirstId],
-    );
+    const submitLocked = deferred();
+    const releaseSubmit = deferred();
+    const submitTx = db.begin(async (tx) => {
+      await tx.unsafe(
+        `select * from public.submit_question_request_with_audio(
+          $1, $2, 'audio/webm', 45, 'en', 'voice_messages', $3
+        )`,
+        ["Question while submit holds the lease", `question-inbox/${submitFirstId}.webm`, submitFirstId],
+      );
+      submitLocked.resolve();
+      await releaseSubmit.promise;
+    });
+    await submitLocked.promise;
     const skipped = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(10)");
-    assertEquals(skipped.length, 0, "cleanup must skip the locked lease");
-    await submitTx.unsafe("commit");
-    submitTx.release();
+    assertEquals(skipped.length, 0, "cleanup must skip the locked/consumed lease");
+    releaseSubmit.resolve();
+    await submitTx;
     const afterSubmit = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(10)");
-    assertEquals(afterSubmit.length, 0, "consumed upload must not become an orphan");
+    assertEquals(afterSubmit.length, 0, "consumed upload must never become an orphan");
 
-    // Cleanup acquires the lease lock first and writes a tombstone. Submission
-    // in a second session must wait, then reject after the cleanup transaction commits.
+    // Cleanup owns the lease first and writes the tombstone. Submission on a
+    // second connection must wait for commit, then reject against the tombstone.
     const cleanupFirstId = "22222222-2222-4222-8222-222222222222";
     await addLease(cleanupFirstId, -25);
-    const cleanupTx = await db.reserve();
-    await cleanupTx.unsafe("begin");
-    const claimed = await cleanupTx.unsafe(
-      "select * from public.claim_question_inbox_audio_orphans(1)",
-    );
+    const cleanupLocked = deferred();
+    const releaseCleanup = deferred();
+    let claimed: any[] = [];
+    const cleanupTx = db.begin(async (tx) => {
+      claimed = await tx.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
+      cleanupLocked.resolve();
+      await releaseCleanup.promise;
+    });
+    await cleanupLocked.promise;
     assertEquals(claimed.length, 1);
     assertEquals(claimed[0].lease_id, cleanupFirstId);
 
-    const submitter = await db.reserve();
-    await submitter.unsafe("begin");
-    await submitter.unsafe("set local application_name = 'cleanup-race-submitter'");
-    const blockedSubmit = submitter.unsafe(
-      `select * from public.submit_question_request_with_audio(
-        $1, $2, 'audio/webm', 45, 'en', 'voice_messages', $3
-      )`,
-      ["Question racing cleanup claim", `question-inbox/${cleanupFirstId}.webm`, cleanupFirstId],
-    );
+    const submitter = db.begin(async (tx) => {
+      await tx.unsafe("set local application_name = 'cleanup-race-submitter'");
+      return await tx.unsafe(
+        `select * from public.submit_question_request_with_audio(
+          $1, $2, 'audio/webm', 45, 'en', 'voice_messages', $3
+        )`,
+        ["Question racing cleanup claim", `question-inbox/${cleanupFirstId}.webm`, cleanupFirstId],
+      );
+    });
     await waitForLock("cleanup-race-submitter");
-    await cleanupTx.unsafe("commit");
-    cleanupTx.release();
+    releaseCleanup.resolve();
+    await cleanupTx;
 
     let quarantined = false;
     try {
-      await blockedSubmit;
+      await submitter;
     } catch (error) {
       quarantined = String(error).includes("quarantined for cleanup");
     }
-    assert(quarantined, "submission must reject after the cleanup tombstone commits");
-    await submitter.unsafe("rollback").catch(() => {});
-    submitter.release();
-
+    assert(quarantined, "submission must reject after cleanup tombstone commits");
     const noRequest = await db.unsafe(
       "select count(*)::int as n from public.question_requests where question = $1",
       ["Question racing cleanup claim"],
     );
     assertEquals(noRequest[0].n, 0);
 
-    // Two independent workers hold transactions concurrently. SKIP LOCKED
-    // must distribute different leases rather than duplicate one path.
+    // Two independent transaction callbacks hold separate PostgreSQL sessions.
+    // SKIP LOCKED must distribute distinct eligible lease rows.
     const workerIds = [
       "33333333-3333-4333-8333-333333333333",
       "44444444-4444-4444-8444-444444444444",
     ];
     for (const id of workerIds) await addLease(id, -25);
-    const workerA = await db.reserve();
-    const workerB = await db.reserve();
-    await workerA.unsafe("begin");
-    await workerB.unsafe("begin");
-    const batchA = await workerA.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
-    const batchB = await workerB.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
+    const workerAReady = deferred();
+    const workerBReady = deferred();
+    const releaseWorkers = deferred();
+    let batchA: any[] = [];
+    let batchB: any[] = [];
+    const workerA = db.begin(async (tx) => {
+      batchA = await tx.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
+      workerAReady.resolve();
+      await releaseWorkers.promise;
+    });
+    await workerAReady.promise;
+    const workerB = db.begin(async (tx) => {
+      batchB = await tx.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
+      workerBReady.resolve();
+      await releaseWorkers.promise;
+    });
+    await workerBReady.promise;
     assertEquals(batchA.length, 1);
     assertEquals(batchB.length, 1);
-    assert(batchA[0].lease_id !== batchB[0].lease_id, "independent workers must not claim the same lease");
-    await workerA.unsafe("commit");
-    await workerB.unsafe("commit");
-    workerA.release();
-    workerB.release();
+    assert(batchA[0].lease_id !== batchB[0].lease_id, "workers must not claim the same lease");
+    releaseWorkers.resolve();
+    await Promise.all([workerA, workerB]);
   },
 });
 
@@ -200,7 +217,7 @@ Deno.test({
 });
 
 Deno.test({
-  name: "real PostgreSQL: finish and claim lock rows in a consistent order",
+  name: "real PostgreSQL: claim skips a lease row locked by another session",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -210,21 +227,27 @@ Deno.test({
     await addLease(id, -25);
     const claimed = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(1)");
     assertEquals(claimed.length, 1);
-
     await db.unsafe(
       "update public.question_inbox_audio_cleanup set claim_expires_at = now() - interval '1 second' where lease_id = $1",
       [id],
     );
-    const finisher = await db.reserve();
-    await finisher.unsafe("begin");
-    await finisher.unsafe(
-      "select id from public.question_inbox_upload_leases where id = $1 for update",
-      [id],
-    );
+
+    const lockReady = deferred();
+    const releaseLock = deferred();
+    const lockTx = db.begin(async (tx) => {
+      await tx.unsafe(
+        "select id from public.question_inbox_upload_leases where id = $1 for update",
+        [id],
+      );
+      lockReady.resolve();
+      await releaseLock.promise;
+    });
+    await lockReady.promise;
     const concurrentClaim = await db.unsafe("select * from public.claim_question_inbox_audio_orphans(10)");
-    assertEquals(concurrentClaim.length, 0, "claim must skip the lease while finish owns its row lock");
-    await finisher.unsafe("commit");
-    finisher.release();
+    assertEquals(concurrentClaim.length, 0, "claim must skip a lease locked by another session");
+    releaseLock.resolve();
+    await lockTx;
   },
 });
 
+await db.end();
