@@ -1102,7 +1102,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       });
       if (error) {
         const message = String(error.message ?? "");
-        if (/lease is invalid|expired|already attached/i.test(message)) {
+        if (/lease is invalid|expired|already attached|quarantined for cleanup/i.test(message)) {
           return json({ error: "This voice upload has expired or was already submitted. Please record and upload it again." }, 409);
         }
         throw error;
