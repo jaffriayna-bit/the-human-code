@@ -50,8 +50,10 @@ const schema = `
 const migration = (await Deno.readTextFile(
   new URL("../20261226_inbox_audio_orphan_cleanup.sql", import.meta.url),
 ))
-  .replace(/^\s*begin;\s*/i, "")
-  .replace(/\s*commit;\s*$/i, "");
+  // The migration begins with comments, so match transaction wrappers
+  // as standalone SQL lines rather than assuming BEGIN is the first line.
+  .replace(/^\s*begin;\s*$/im, "")
+  .replace(/^\s*commit;\s*$/im, "");
 
 function deferred() {
   let resolve!: () => void;
