@@ -228,4 +228,3 @@ Deno.test({
   },
 });
 
-await db.end();
