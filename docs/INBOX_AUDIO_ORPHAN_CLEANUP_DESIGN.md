@@ -67,3 +67,24 @@ Before writing executable SQL or worker code:
 - Run Supabase advisors and review grants/RLS before proposing any migration.
 
 No production migration, scheduler, Storage deletion, or data change is authorized by this design document.
+
+
+## Verified upload-method facts — 26 December 2026
+
+Repository inspection confirms that this pre-request flow calls Supabase Storage `createSignedUploadUrl(path)` in the Edge Function and the browser uploads with `uploadToSignedUrl(path, token, blob, ...)`. It is a standard signed upload flow, not the TUS resumable-upload flow.
+
+Supabase's current JavaScript reference says signed upload URLs are valid for **2 hours**: [createSignedUploadUrl reference](https://supabase.com/docs/reference/javascript/file-buckets-createsigneduploadurl). The migration's `begin_question_inbox_upload` currently records an expiry of **2 hours 5 minutes**, giving a five-minute margin beyond the documented token lifetime.
+
+This verifies the URL validity window, but **does not establish a documented maximum for an upload request that began before expiry and completes after it**. Therefore:
+- Keep the five-minute margin as an existing design parameter, not a proof of safety.
+- Do not delete an object immediately at 2h5m.
+- A staging test should begin a synthetic upload near token expiry and observe whether completion can occur after expiry, but one test cannot establish a platform-wide upper bound.
+- Preserve tombstone-based repeated reconciliation; if no hard in-flight duration is documented, do not claim a mathematically guaranteed final purge time.
+
+The separate Supabase TUS documentation says TUS upload URLs can be valid for up to 24 hours, but that flow is not what the current pre-request UI calls. Do not apply the TUS 24-hour value to this standard signed-upload path unless the implementation changes to TUS.
+
+## Current verification blockers
+
+- The connected project's metadata reports `ACTIVE_HEALTHY` in `ap-southeast-2`.
+- Live SQL inspection of the project's schema and Storage bucket settings could not authenticate through the available read-only database connection. Bucket name, object versioning, live migration state, and live constraints remain unverified here.
+- No signed URL was created and no synthetic object was uploaded or deleted during this review.
