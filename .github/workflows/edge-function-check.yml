@@ -34,4 +34,4 @@ jobs:
       - name: Test draft SQL source contracts (static only)
         run: deno test --allow-read=./supabase/migrations,./docs supabase/migrations/tests/source_contract_test.ts
       - name: Test call-start guard in embedded PostgreSQL (not Supabase parity)
-        run: deno test --allow-read=./supabase/migrations supabase/migrations/tests/call_start_guard_postgres_test.ts
+        run: deno test --allow-read supabase/migrations/tests/call_start_guard_postgres_test.ts
