@@ -55,5 +55,6 @@
     }catch(e){vStatus.textContent="Could not start speech recognition. Please try typing.";vStart.disabled=false;vStop.disabled=true;}
   });
   vStop.addEventListener("click",()=>{if(recognition)recognition.stop();vStatus.textContent="Finishing…";});
-\n  window.addEventListener("beforeunload",release);
+
+  window.addEventListener("beforeunload",release);
 })();
