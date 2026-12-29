@@ -22,12 +22,12 @@
   document.getElementById("storyDecoding").after(voicePanel);
   const vStart=voicePanel.querySelector("#hcVoiceStart"),vStop=voicePanel.querySelector("#hcVoiceStop"),vStatus=voicePanel.querySelector("#hcVoiceStatus"),vTranscript=voicePanel.querySelector("#hcVoiceTranscript"),vReply=voicePanel.querySelector("#hcVoiceReply"),vTyped=voicePanel.querySelector("#hcVoiceTyped"),vSend=voicePanel.querySelector("#hcVoiceSend"),vMute=voicePanel.querySelector("#hcVoiceMute");
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  let recognition=null, voiceHistory=[],voiceMuted=false,voiceBusy=false;
+  let recognition=null, voiceHistory=[],voiceMuted=false,voiceBusy=false,voiceConsentEpoch=0;
   const voiceConsent=voicePanel.querySelector("#hcVoiceConsent");
-  voiceConsent.addEventListener("change",()=>{if(!voiceConsent.checked){try{recognition?.abort();}catch(_){}voiceHistory=[];vTranscript.textContent="";vReply.textContent="";if(window.speechSynthesis)window.speechSynthesis.cancel();vStatus.textContent="Consent withdrawn. Conversation history cleared from this page. Any request already sent cannot be recalled from the provider.";}});
+  voiceConsent.addEventListener("change",()=>{voiceConsentEpoch++;if(!voiceConsent.checked){try{recognition?.abort();}catch(_){}voiceHistory=[];vTranscript.textContent="";vReply.textContent="";if(window.speechSynthesis)window.speechSynthesis.cancel();vStatus.textContent="Consent withdrawn. Conversation history cleared from this page. Any request already sent cannot be recalled from the provider.";}});
   vMute.addEventListener("click",()=>{voiceMuted=!voiceMuted;vMute.textContent=voiceMuted?"Enable spoken replies":"Mute spoken replies";if(voiceMuted&&window.speechSynthesis)window.speechSynthesis.cancel();});
   const sendVoiceText=async(raw)=>{
-    const messageText=String(raw||"").trim();if(!messageText||voiceBusy)return;if(!voicePanel.querySelector("#hcVoiceConsent").checked){vStatus.textContent="Please confirm consent before sending a message.";return;}
+    const messageText=String(raw||"").trim();if(!messageText||voiceBusy)return;if(!voicePanel.querySelector("#hcVoiceConsent").checked){vStatus.textContent="Please confirm consent before sending a message.";return;}const consentEpoch=voiceConsentEpoch;
     voiceBusy=true;vSend.disabled=true;vStart.disabled=true;vStatus.textContent="Thinking…";vTranscript.textContent="You: "+messageText;
     try{
       const authClient=window.humanCodeAuthClient;if(!authClient)throw new Error("Please log in first.");
@@ -36,6 +36,7 @@
         method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo","Authorization":"Bearer "+session.access_token},
         body:JSON.stringify({action:"voice_chat",message:messageText,history:voiceHistory})
       });
+      if(!voiceConsent.checked||consentEpoch!==voiceConsentEpoch)return;
       const result=await response.json();if(!response.ok)throw new Error(result.error||"AI Voice is temporarily unavailable.");
       const answer=String(result.reply||"");voiceHistory.push({role:"user",content:messageText},{role:"assistant",content:answer});voiceHistory=voiceHistory.slice(-8);
       vReply.textContent="THE HUMAN CODE: "+answer;vStatus.textContent=result.notice||"Reply ready.";
