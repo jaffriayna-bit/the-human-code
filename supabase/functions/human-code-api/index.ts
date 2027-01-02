@@ -12,6 +12,43 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+const verifyQuestionTurnstile = async (token: string) => {
+  const secret = Deno.env.get("TURNSTILE_SECRET_KEY") ?? "";
+  const allowedHostnames = (Deno.env.get("TURNSTILE_ALLOWED_HOSTNAMES") ?? "")
+    .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+  if (!secret || !allowedHostnames.length) {
+    return { ok: false, status: 503, error: "Voice upload verification is not configured." };
+  }
+  if (!token || token.length > 2048) {
+    return { ok: false, status: 400, error: "Complete the human verification before uploading audio." };
+  }
+  const form = new URLSearchParams({ secret, response: token });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form,
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return { ok: false, status: 503, error: "Human verification is temporarily unavailable. Please try again." };
+    }
+    const result = await response.json();
+    const hostname = String(result?.hostname ?? "").toLowerCase();
+    if (result?.success !== true || result?.action !== "question_voice_prepare" ||
+        !allowedHostnames.includes(hostname)) {
+      return { ok: false, status: 403, error: "Human verification failed. Please try again." };
+    }
+    return { ok: true, status: 200, error: "" };
+  } catch {
+    return { ok: false, status: 503, error: "Human verification is temporarily unavailable. Please try again." };
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
 Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
@@ -633,6 +670,8 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!voiceMimeExtensions[mime] || !Number.isInteger(duration) || duration < 1 || duration > 300) {
         return json({ error: "Record a voice question up to 5 minutes in a supported format." }, 400);
       }
+      const verification = await verifyQuestionTurnstile(String(body?.turnstile_token ?? ""));
+      if (!verification.ok) return json({ error: verification.error }, verification.status);
       const path = "question-inbox/" + crypto.randomUUID() + "." + voiceMimeExtensions[mime];
       const { data, error } = await db.storage.from(voiceBucket).createSignedUploadUrl(path);
       if (error) throw error;
