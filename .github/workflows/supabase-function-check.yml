@@ -43,5 +43,8 @@ jobs:
       - name: Type-check Edge Function
         run: deno check --no-lock supabase/functions/human-code-api/index.ts
 
+      - name: Check owner and staff authorization contracts
+        run: deno test --no-check --allow-read supabase/functions/human-code-api/owner_staff_contract_test.ts
+
       - name: Check frontend JavaScript syntax
         run: node --check app.js
