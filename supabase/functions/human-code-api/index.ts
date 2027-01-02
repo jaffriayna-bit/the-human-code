@@ -70,6 +70,7 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       const audioMime = String(body?.audio_mime_type ?? "audio/webm").split(";")[0];
       if (!story && !audioBase64) return json({ error: "Please write your story or attach a voice recording." }, 400);
       if (story.length > 12000) return json({ error: "Please keep the written story under 12,000 characters." }, 413);
+      if (!audioBase64 && story.length < 20) return json({ error: "Please share a little more detail (at least 20 characters) so the reflection has context." }, 400);
       if (audioBase64) {
         if (audioBase64.length > 8_500_000) return json({ error: "Voice recording is too large. Please record a shorter story (under about 6 MB)." }, 413);
         const allowedAudio = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
