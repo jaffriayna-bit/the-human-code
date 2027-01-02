@@ -25,23 +25,43 @@
   let recognition=null, voiceHistory=[],voiceMuted=false,voiceBusy=false;
   vMute.addEventListener("click",()=>{voiceMuted=!voiceMuted;vMute.textContent=voiceMuted?"Enable spoken replies":"Mute spoken replies";if(voiceMuted&&window.speechSynthesis)window.speechSynthesis.cancel();});
   const voiceConsent=voicePanel.querySelector("#hcVoiceConsent");
+  let voiceConsentEpoch=0,voiceRequestController=null;
+  voiceConsent.addEventListener("change",()=>{
+    if(voiceConsent.checked)return;
+    voiceConsentEpoch++;
+    if(recognition){try{recognition.abort();}catch{}recognition=null;}
+    if(voiceRequestController){voiceRequestController.abort();voiceRequestController=null;}
+    voiceHistory=[];
+    vTranscript.textContent="";
+    vReply.textContent="";
+    vStatus.textContent="Consent withdrawn. Local conversation cleared; requests already received by providers cannot be recalled.";
+    if(window.speechSynthesis)window.speechSynthesis.cancel();
+    vStart.disabled=false;vStop.disabled=true;vSend.disabled=false;
+  });
   const sendVoiceText=async(raw)=>{
     const messageText=String(raw||"").trim();if(!messageText||voiceBusy)return;
     if(!voiceConsent.checked){vStatus.textContent="Please give consent before sending a message to Groq AI.";return;}
+    const requestEpoch=voiceConsentEpoch;
     voiceBusy=true;vSend.disabled=true;vStart.disabled=true;vStatus.textContent="Thinking…";vTranscript.textContent="You: "+messageText;
+    const controller=new AbortController();voiceRequestController=controller;
     try{
       const authClient=window.humanCodeAuthClient;if(!authClient)throw new Error("Please log in first.");
-      const {data:{session}}=await authClient.auth.getSession();if(!session?.access_token)throw new Error("Your session expired. Please log in again.");
+      const {data:{session}}=await authClient.auth.getSession();
+      if(requestEpoch!==voiceConsentEpoch||!voiceConsent.checked)return;
+      if(!session?.access_token)throw new Error("Your session expired. Please log in again.");
       const response=await fetch("https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api",{
         method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo","Authorization":"Bearer "+session.access_token},
-        body:JSON.stringify({action:"voice_chat",consent:true,consent_version:"2027-01-02-v1",message:messageText,history:voiceHistory})
+        body:JSON.stringify({action:"voice_chat",consent:true,consent_version:"2027-01-02-v1",message:messageText,history:voiceHistory}),
+        signal:controller.signal
       });
-      const result=await response.json();if(!response.ok)throw new Error(result.error||"AI Voice is temporarily unavailable.");
+      const result=await response.json();
+      if(requestEpoch!==voiceConsentEpoch||!voiceConsent.checked)return;
+      if(!response.ok)throw new Error(result.error||"AI Voice is temporarily unavailable.");
       const answer=String(result.reply||"");voiceHistory.push({role:"user",content:messageText},{role:"assistant",content:answer});voiceHistory=voiceHistory.slice(-8);
       vReply.textContent="THE HUMAN CODE: "+answer;vStatus.textContent=result.notice||"Reply ready.";
       if(!voiceMuted&&window.speechSynthesis&&answer){window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(answer);utterance.lang=/[؀-ۿ]/.test(answer)?"ur-PK":"en-US";window.speechSynthesis.speak(utterance);}
-    }catch(error){vStatus.textContent=error.message||"Could not send your message.";}
-    finally{voiceBusy=false;vSend.disabled=false;vStart.disabled=false;}
+    }catch(error){if(error.name!=="AbortError"&&requestEpoch===voiceConsentEpoch)vStatus.textContent=error.message||"Could not send your message.";}
+    finally{if(voiceRequestController===controller)voiceRequestController=null;if(requestEpoch===voiceConsentEpoch){voiceBusy=false;vSend.disabled=false;vStart.disabled=false;}}
   };
   vSend.addEventListener("click",()=>{const value=vTyped.value.trim();if(value){vTyped.value="";sendVoiceText(value);}});
   vTyped.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();vSend.click();}});
