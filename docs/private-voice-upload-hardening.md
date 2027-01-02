@@ -4,7 +4,7 @@ Status: design and implementation checklist only. This document does not change 
 
 ## Scope
 
-The production `human-code-api` Edge Function was inspected read-only. Its deployed source is not currently present at `supabase/functions/human-code-api/index.ts` on `main`. That source-control gap must be resolved before a code-level security patch can be safely reviewed against the production baseline.
+The production `human-code-api` Edge Function was inspected read-only. Its deployed version 22 source was exported to `supabase/functions/human-code-api/index.ts` on this draft branch and compared byte-for-byte with the live source: both were 56,964 characters and matched exactly at verification. Supabase reported deployment bundle checksum `db2f03945ebb1c320d06f130e147728149ced6e6b9e0e792bdcabe8af89e2087`. The Git blob SHA of the exported source is `ac8ca5649e82ab83ff7512ba22ce622f6f01843e`. The deployment was ACTIVE with `verify_jwt=false` at inspection time.
 
 ## Findings
 
@@ -34,7 +34,7 @@ These counts are point-in-time observations, not a test of runtime authorization
 
 ## Recommended implementation sequence
 
-1. **Establish source parity first.** Export the currently deployed Edge Function source into this repository without secrets, record the deployed function version and source checksum, and add a CI check so future deployed changes have a reviewable source baseline.
+1. **Preserve and verify source parity.** The version 22 source is now exported and was confirmed to match the live source byte-for-byte. A workflow pins its Git blob SHA and runs Deno type-checking. Intentionally changing the source requires a reviewed update to the baseline pin.
 2. **Add atomic rate limits.** Implement a database-backed, concurrency-safe quota for `question_voice_prepare` and `question_submit`. Use a privacy-preserving keyed digest of a trusted edge-derived client identifier; never store raw IP addresses. Define separate per-window limits, expiry/cleanup, and a clear 429 response. Do not trust arbitrary client-supplied IP headers.
 3. **Bound upload capabilities.** Keep MIME and duration allowlists, enforce per-request and per-client pending-upload quotas, use short capability expiry where supported, and reject duplicate or stale submissions. Verify actual Storage signed-upload semantics in a disposable test project before changing production behavior.
 4. **Bind initial audio to an intake attempt.** Issue a server-generated upload attempt ID and persist a short-lived pending record. On submit, require the attempt to be unused, unexpired, and bound to the exact object path and declared metadata; consume it atomically.
@@ -44,7 +44,7 @@ These counts are point-in-time observations, not a test of runtime authorization
 
 ## Release gates
 
-- No migration or Edge Function deployment until the production source baseline is committed and reviewed.
+- No migration or Edge Function deployment until the exported source baseline is reviewed, tested, and the security changes are independently approved.
 - Test against a disposable/free Supabase project or an approved test environment; do not create paid branches or alter production for testing.
 - Verify service-role and Storage behavior with real Supabase integration tests; embedded PostgreSQL tests alone are insufficient.
 - Confirm privacy implications and retention periods before enabling any IP-derived rate-limit metadata.
