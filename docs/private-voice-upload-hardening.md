@@ -1,0 +1,55 @@
+# Private voice upload security hardening
+
+Status: design and implementation checklist only. This document does not change the live Supabase project or deploy any code.
+
+## Scope
+
+The production `human-code-api` Edge Function was inspected read-only. Its deployed source is not currently present at `supabase/functions/human-code-api/index.ts` on `main`. That source-control gap must be resolved before a code-level security patch can be safely reviewed against the production baseline.
+
+## Findings
+
+### 1. Public signed-upload capability
+
+The `question_voice_prepare` action is callable without a user session. It validates MIME type and duration, generates a random object name under `question-inbox/`, and returns a signed Storage upload capability.
+
+This is a deliberate anonymous intake flow, but the inspected handler has no application-level request quota or rate limit. Repeated calls can create many signed upload capabilities and consume Storage resources.
+
+### 2. Public tracking-token access
+
+Client conversation actions use the request's UUID `lookup_token` as a bearer capability. The token is used to retrieve request status, private conversation messages, signed audio URLs, and to submit client messages or prepare/commit session voice messages.
+
+The reviewed handlers resolve the token to a request and restrict paid-session actions by request status. This is not account authentication: anyone possessing the token can exercise the corresponding client capability. Treat the token as a password, keep it out of analytics/referrers/logs, and do not expose it in public URLs.
+
+### 3. Object path checks
+
+For paid-session voice messages, the handler generates object paths rooted at the resolved request ID and checks the same request-ID prefix during commit. It confirms the uploaded object exists before inserting the message row. Signed playback URLs are short-lived.
+
+For initial question audio, submission checks that the supplied path is under `question-inbox/`, rejects traversal-like paths, validates MIME/duration, and confirms an object with the expected filename exists. This is a weaker ownership relationship because the inbox object is not cryptographically bound to the browser that requested the upload; the submission endpoint is also public.
+
+### 4. Storage observations
+
+The bucket is private. The read-only database inspection found one object under `question-inbox/`, referenced by one of the three existing question requests; no unreferenced inbox object was found. No voice-message or conversation-message rows were present at inspection time.
+
+These counts are point-in-time observations, not a test of runtime authorization or a guarantee that signed URLs cannot be misused.
+
+## Recommended implementation sequence
+
+1. **Establish source parity first.** Export the currently deployed Edge Function source into this repository without secrets, record the deployed function version and source checksum, and add a CI check so future deployed changes have a reviewable source baseline.
+2. **Add atomic rate limits.** Implement a database-backed, concurrency-safe quota for `question_voice_prepare` and `question_submit`. Use a privacy-preserving keyed digest of a trusted edge-derived client identifier; never store raw IP addresses. Define separate per-window limits, expiry/cleanup, and a clear 429 response. Do not trust arbitrary client-supplied IP headers.
+3. **Bound upload capabilities.** Keep MIME and duration allowlists, enforce per-request and per-client pending-upload quotas, use short capability expiry where supported, and reject duplicate or stale submissions. Verify actual Storage signed-upload semantics in a disposable test project before changing production behavior.
+4. **Bind initial audio to an intake attempt.** Issue a server-generated upload attempt ID and persist a short-lived pending record. On submit, require the attempt to be unused, unexpired, and bound to the exact object path and declared metadata; consume it atomically.
+5. **Protect tracking tokens.** Keep tokens high entropy; avoid putting them in query strings, analytics, logs, or third-party referrers. Consider a separate revocable client capability if token rotation is introduced.
+6. **Clean up safely.** Add a scheduled orphan cleanup process with a conservative grace period. Recheck database references immediately before deletion and make cleanup idempotent. Never delete an object solely because it is old.
+7. **Verify with integration tests.** Test concurrent quota requests, quota reset/expiry, spoofed forwarded headers, expired and replayed upload capabilities, cross-request path substitution, wrong MIME/duration, unreferenced uploads, request-token isolation, signed URL expiry, and cleanup racing with a valid submission.
+
+## Release gates
+
+- No migration or Edge Function deployment until the production source baseline is committed and reviewed.
+- Test against a disposable/free Supabase project or an approved test environment; do not create paid branches or alter production for testing.
+- Verify service-role and Storage behavior with real Supabase integration tests; embedded PostgreSQL tests alone are insufficient.
+- Confirm privacy implications and retention periods before enabling any IP-derived rate-limit metadata.
+- Require a human review of the final diff and explicit approval before merge or deployment.
+
+## Explicit non-goals
+
+This draft does not apply migrations, alter RLS or Storage policies, change secrets, deploy the Edge Function, or delete existing audio.
