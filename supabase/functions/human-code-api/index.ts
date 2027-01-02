@@ -919,6 +919,102 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!changed) return json({ error: "Staff account not found." }, 404);
       return json({ updated: true, is_active: changed.is_active });
     }
+    // Owner-managed staff task workflow. Staff may only see and update tasks assigned to themselves.
+    if (action === "admin_task_list") {
+      const query = db.from("staff_tasks")
+        .select("id,assigned_to,title,instructions,status,due_at,created_at,updated_at")
+        .order("created_at", { ascending: false }).limit(100);
+      const { data, error } = adminRole === "owner"
+        ? await query
+        : await query.eq("assigned_to", adminUser.id);
+      if (error) throw error;
+      return json({ tasks: data ?? [], role: adminRole });
+    }
+
+    if (action === "admin_task_create") {
+      if (adminRole !== "owner") return json({ error: "Only the owner can create staff tasks." }, 403);
+      const assignedTo = String(body?.assigned_to ?? "");
+      const title = String(body?.title ?? "").trim();
+      const instructions = String(body?.instructions ?? "").trim();
+      const dueAt = body?.due_at ? new Date(String(body.due_at)) : null;
+      if (!validUuid(assignedTo) || !title || title.length > 160 || !instructions || instructions.length > 2000) {
+        return json({ error: "Choose a staff member and provide a title and instructions within the limits." }, 400);
+      }
+      if (dueAt && (!Number.isFinite(dueAt.getTime()) || dueAt.getTime() < Date.now() - 60000 || dueAt.getTime() > Date.now() + 366 * 86400000)) {
+        return json({ error: "Choose a valid due date within the next year." }, 400);
+      }
+      const { data: staffRow, error: staffError } = await db.from("user_roles")
+        .select("user_id").eq("user_id", assignedTo).eq("role", "staff").eq("is_active", true).maybeSingle();
+      if (staffError) throw staffError;
+      if (!staffRow) return json({ error: "This staff account is not active." }, 404);
+      const { data: task, error } = await db.from("staff_tasks").insert({
+        assigned_to: assignedTo, title, instructions, due_at: dueAt?.toISOString() ?? null,
+        status: "assigned", created_by: adminUser.id, updated_by: adminUser.id,
+      }).select("id,assigned_to,title,instructions,status,due_at,created_at,updated_at").single();
+      if (error) throw error;
+      return json({ task });
+    }
+
+    if (action === "admin_task_update") {
+      const taskId = String(body?.task_id ?? "");
+      const status = String(body?.status ?? "");
+      const note = String(body?.note ?? "").trim();
+      if (!validUuid(taskId) || !["in_progress", "completed"].includes(status) || note.length > 1000) {
+        return json({ error: "Provide a valid task, status, and note up to 1000 characters." }, 400);
+      }
+      const update: Record<string, unknown> = {
+        status, updated_by: adminUser.id, updated_at: new Date().toISOString(),
+      };
+      if (adminRole === "staff") {
+        const { data: task, error: taskError } = await db.from("staff_tasks")
+          .select("id,status").eq("id", taskId).eq("assigned_to", adminUser.id).maybeSingle();
+        if (taskError) throw taskError;
+        if (!task) return json({ error: "This task is not assigned to your account." }, 404);
+        if (task.status === "cancelled") return json({ error: "Cancelled tasks cannot be updated." }, 409);
+        update.staff_note = note || null;
+      } else {
+        const { data: task, error: taskError } = await db.from("staff_tasks")
+          .select("id").eq("id", taskId).maybeSingle();
+        if (taskError) throw taskError;
+        if (!task) return json({ error: "Task not found." }, 404);
+        update.owner_note = note || null;
+      }
+      const { data: changed, error } = await db.from("staff_tasks").update(update)
+        .eq("id", taskId).select("id,assigned_to,title,instructions,status,due_at,staff_note,owner_note,created_at,updated_at").single();
+      if (error) throw error;
+      return json({ task: changed });
+    }
+
+    if (action === "admin_task_reassign") {
+      if (adminRole !== "owner") return json({ error: "Only the owner can reassign staff tasks." }, 403);
+      const taskId = String(body?.task_id ?? "");
+      const assignedTo = String(body?.assigned_to ?? "");
+      if (!validUuid(taskId) || !validUuid(assignedTo)) return json({ error: "A valid task and staff account are required." }, 400);
+      const { data: staffRow, error: staffError } = await db.from("user_roles")
+        .select("user_id").eq("user_id", assignedTo).eq("role", "staff").eq("is_active", true).maybeSingle();
+      if (staffError) throw staffError;
+      if (!staffRow) return json({ error: "This staff account is not active." }, 404);
+      const { data: changed, error } = await db.from("staff_tasks").update({
+        assigned_to: assignedTo, status: "assigned", updated_by: adminUser.id, updated_at: new Date().toISOString(),
+      }).eq("id", taskId).select("id,assigned_to,title,instructions,status,due_at,created_at,updated_at").maybeSingle();
+      if (error) throw error;
+      if (!changed) return json({ error: "Task not found." }, 404);
+      return json({ task: changed });
+    }
+
+    if (action === "admin_task_cancel") {
+      if (adminRole !== "owner") return json({ error: "Only the owner can cancel staff tasks." }, 403);
+      const taskId = String(body?.task_id ?? "");
+      if (!validUuid(taskId)) return json({ error: "A valid task is required." }, 400);
+      const { data: changed, error } = await db.from("staff_tasks").update({
+        status: "cancelled", updated_by: adminUser.id, updated_at: new Date().toISOString(),
+      }).eq("id", taskId).neq("status", "cancelled")
+        .select("id,status").maybeSingle();
+      if (error) throw error;
+      if (!changed) return json({ error: "Task not found or already cancelled." }, 404);
+      return json({ task: changed });
+    }
+
 
 
     const paidVoiceStatuses = ["payment_confirmed", "conversation_completed"];
