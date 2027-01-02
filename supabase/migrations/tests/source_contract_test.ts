@@ -76,3 +76,34 @@ Deno.test("cleanup finalization is fenced and tombstones are retained", () => {
   assertMatch(inboxCleanup, /on delete restrict/i);
   assertMatch(inboxCleanup, /revoke all on function public\.claim_question_inbox_audio_orphans/i);
 });
+
+const consentMigration = await Deno.readTextFile(
+  new URL("../20270102_ai_processing_consent_audit.sql", import.meta.url),
+);
+const edgeFunctionSource = await Deno.readTextFile(
+  new URL("../../functions/human-code-api/index.ts", import.meta.url),
+);
+
+Deno.test("AI consent audit stores metadata only and blocks direct client table access", () => {
+  assertMatch(consentMigration, /user_id uuid not null references auth\.users/i);
+  assertMatch(consentMigration, /feature text not null check/i);
+  assertMatch(consentMigration, /consent_version text not null/i);
+  assertMatch(consentMigration, /created_at timestamptz not null default now\(\)/i);
+  assertMatch(consentMigration, /enable row level security/i);
+  assertMatch(consentMigration, /revoke all on table public\.privacy_consent_events from anon, authenticated/i);
+  assertMatch(consentMigration, /grant insert on table public\.privacy_consent_events to service_role/i);
+  assert(!/story|transcript|audio|payload/i.test(consentMigration), "consent audit schema must not define submitted-content fields");
+});
+
+Deno.test("both AI endpoints validate consent after authenticating the caller", () => {
+  assertMatch(edgeFunctionSource, /const requireAiConsent = async/i);
+  assertMatch(edgeFunctionSource, /requestBody\?\.consent !== true/i);
+  assertMatch(edgeFunctionSource, /requestBody\?\.consent_version !== requiredVersion/i);
+  assertMatch(edgeFunctionSource, /from\("privacy_consent_events"\)\.insert/i);
+  const storyAuth = edgeFunctionSource.indexOf("memberAuth.user.id, \"story_decoder\", body");
+  const storyBranch = edgeFunctionSource.indexOf('if (action === "story_decode")');
+  const voiceAuth = edgeFunctionSource.indexOf("voiceUser.user.id, \"ai_voice_conversation\", body");
+  const voiceBranch = edgeFunctionSource.indexOf('if (action === "voice_chat")');
+  assert(storyBranch >= 0 && storyAuth > storyBranch, "Story Decoder must authenticate before consent audit");
+  assert(voiceBranch >= 0 && voiceAuth > voiceBranch, "AI Voice must authenticate before consent audit");
+});
