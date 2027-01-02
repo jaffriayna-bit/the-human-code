@@ -12,7 +12,7 @@
   clear.addEventListener("click",()=>{audio.pause();audio.removeAttribute("src");audio.classList.add("hidden");if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl="";audioBlob=null;clear.disabled=true;status.textContent="Recording removed."});
   const toBase64=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]||"");r.onerror=reject;r.readAsDataURL(blob);});
   const section=(heading,items,fmt)=>{if(!Array.isArray(items)||!items.length)return;const sec=document.createElement("section"),h=document.createElement("h3"),ul=document.createElement("ul");h.textContent=heading;sec.append(h);items.forEach(v=>{const li=document.createElement("li");li.textContent=fmt?fmt(v):String(v);ul.append(li);});sec.append(ul);preview.append(sec);};
-  form.addEventListener("submit",async e=>{e.preventDefault();const story=textArea.value.trim(),consent=document.getElementById("storyPrivacyConfirm").checked;if(!story&&!audioBlob){message.textContent="Please write your story or add a voice recording first.";return;}if(!consent){message.textContent="Please confirm consent before submitting.";return;}if(story.length>12000||(audioBlob&&audioBlob.size>6*1024*1024)){message.textContent="Please shorten the story or voice recording (under 6 MB).";return;}submit.disabled=true;submit.textContent="Analyzing…";message.textContent="Your story is being processed for AI reflection.";preview.classList.add("hidden");try{const payload={action:"story_decode",category:labels[selected],title:document.getElementById("storyTitle").value.trim(),story};if(audioBlob){payload.audio_base64=await toBase64(audioBlob);payload.audio_mime_type=audioBlob.type||"audio/webm";}const authClient=window.humanCodeAuthClient;if(!authClient)throw new Error("Please log in before using Story Decoder.");const {data:{session}}=await authClient.auth.getSession();if(!session?.access_token)throw new Error("Your session has expired. Please log in again.");const response=await fetch("https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api",{method:"POST",headers:{"Content-Type":"application/json","apikey":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25nbnBscWJudCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk1NjE3MzU2LCJleHAiOjIxMTExOTMzNTZ9.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds","Authorization":"Bearer "+session.access_token},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Analysis could not be completed.");const data=result.analysis||{};preview.replaceChildren();if(data.visualization_image){const visual=document.createElement("figure");visual.className="story-visualization";const image=document.createElement("img");image.src=data.visualization_image;image.alt="AI-generated illustrative visualization of the submitted story";image.loading="lazy";image.style.cssText="width:100%;height:auto;border-radius:14px;display:block";const caption=document.createElement("figcaption");caption.className="notice";caption.textContent="AI-generated illustrative image — not a photograph of real events or people.";visual.append(image,caption);preview.append(visual);}const h=document.createElement("h3");h.textContent="Your Story Reflection";const p=document.createElement("p");p.textContent=data.overview||"Your reflection is ready.";preview.append(h,p);section("Experience timeline",data.events,x=>[x.stage,x.detail].filter(Boolean).join(" — "));section("Emotions mentioned",data.emotions);section("Possible behavior patterns",data.possible_patterns,x=>[x.pattern,x.evidence?"Evidence: "+x.evidence:""].filter(Boolean).join(" — "));section("Strengths",data.strengths);section("Areas to reflect on",data.reflection_areas);section("Key takeaways",data.takeaways);const note=document.createElement("p");note.className="notice";note.textContent=data.gentle_note||"This is a non-clinical reflection, not a diagnosis.";preview.append(note);preview.classList.remove("hidden");message.textContent=result.notice||"Analysis complete. Story is not saved in the app database.";}catch(err){message.textContent=err.message||"Something went wrong. Please try again.";}finally{submit.disabled=false;submit.innerHTML="Analyze my story <span>→</span>";}});
+  form.addEventListener("submit",async e=>{e.preventDefault();const story=textArea.value.trim(),consent=document.getElementById("storyPrivacyConfirm").checked;if(!story&&!audioBlob){message.textContent="Please write your story or add a voice recording first.";return;}if(!consent){message.textContent="Please confirm consent before submitting.";return;}if(story.length>12000||(audioBlob&&audioBlob.size>6*1024*1024)){message.textContent="Please shorten the story or voice recording (under 6 MB).";return;}submit.disabled=true;submit.textContent="Analyzing…";message.textContent="Your story is being processed for AI reflection.";preview.classList.add("hidden");try{const payload={action:"story_decode",consent:true,consent_version:"2027-01-02-v1",category:labels[selected],title:document.getElementById("storyTitle").value.trim(),story};if(audioBlob){payload.audio_base64=await toBase64(audioBlob);payload.audio_mime_type=audioBlob.type||"audio/webm";}const authClient=window.humanCodeAuthClient;if(!authClient)throw new Error("Please log in before using Story Decoder.");const {data:{session}}=await authClient.auth.getSession();if(!session?.access_token)throw new Error("Your session has expired. Please log in again.");const response=await fetch("https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api",{method:"POST",headers:{"Content-Type":"application/json","apikey":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVieWd2eGF5eGd1Z25nbnBscWJudCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk1NjE3MzU2LCJleHAiOjIxMTExOTMzNTZ9.IJCYoTKlN7OW1bFsy90zbdXgHGeggTnlSz01OWkB3ds","Authorization":"Bearer "+session.access_token},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Analysis could not be completed.");const data=result.analysis||{};preview.replaceChildren();if(data.visualization_image){const visual=document.createElement("figure");visual.className="story-visualization";const image=document.createElement("img");image.src=data.visualization_image;image.alt="AI-generated illustrative visualization of the submitted story";image.loading="lazy";image.style.cssText="width:100%;height:auto;border-radius:14px;display:block";const caption=document.createElement("figcaption");caption.className="notice";caption.textContent="AI-generated illustrative image — not a photograph of real events or people.";visual.append(image,caption);preview.append(visual);}const h=document.createElement("h3");h.textContent="Your Story Reflection";const p=document.createElement("p");p.textContent=data.overview||"Your reflection is ready.";preview.append(h,p);section("Experience timeline",data.events,x=>[x.stage,x.detail].filter(Boolean).join(" — "));section("Emotions mentioned",data.emotions);section("Possible behavior patterns",data.possible_patterns,x=>[x.pattern,x.evidence?"Evidence: "+x.evidence:""].filter(Boolean).join(" — "));section("Strengths",data.strengths);section("Areas to reflect on",data.reflection_areas);section("Key takeaways",data.takeaways);const note=document.createElement("p");note.className="notice";note.textContent=data.gentle_note||"This is a non-clinical reflection, not a diagnosis.";preview.append(note);preview.classList.remove("hidden");message.textContent=result.notice||"Analysis complete. Story is not saved in the app database.";}catch(err){message.textContent=err.message||"Something went wrong. Please try again.";}finally{submit.disabled=false;submit.innerHTML="Analyze my story <span>→</span>";}});
 
   // Optional AI Voice Conversation: browser speech recognition + authenticated Groq replies.
   const voicePanel=document.createElement("section");
@@ -25,23 +25,44 @@
   let recognition=null, voiceHistory=[],voiceMuted=false,voiceBusy=false;
   vMute.addEventListener("click",()=>{voiceMuted=!voiceMuted;vMute.textContent=voiceMuted?"Enable spoken replies":"Mute spoken replies";if(voiceMuted&&window.speechSynthesis)window.speechSynthesis.cancel();});
   const voiceConsent=voicePanel.querySelector("#hcVoiceConsent");
+  let voiceConsentEpoch=0,voiceRequestController=null;
+  voiceConsent.addEventListener("change",()=>{
+    if(voiceConsent.checked)return;
+    voiceConsentEpoch++;
+    if(recognition){try{recognition.abort();}catch{}recognition=null;}
+    if(voiceRequestController){voiceRequestController.abort();voiceRequestController=null;}
+    voiceHistory=[];
+    voiceBusy=false;
+    vTranscript.textContent="";
+    vReply.textContent="";
+    vStatus.textContent="Consent withdrawn. Local conversation cleared; requests already received by providers cannot be recalled.";
+    if(window.speechSynthesis)window.speechSynthesis.cancel();
+    vStart.disabled=false;vStop.disabled=true;vSend.disabled=false;
+  });
   const sendVoiceText=async(raw)=>{
     const messageText=String(raw||"").trim();if(!messageText||voiceBusy)return;
     if(!voiceConsent.checked){vStatus.textContent="Please give consent before sending a message to Groq AI.";return;}
+    const requestEpoch=voiceConsentEpoch;
     voiceBusy=true;vSend.disabled=true;vStart.disabled=true;vStatus.textContent="Thinking…";vTranscript.textContent="You: "+messageText;
+    const controller=new AbortController();voiceRequestController=controller;
     try{
       const authClient=window.humanCodeAuthClient;if(!authClient)throw new Error("Please log in first.");
-      const {data:{session}}=await authClient.auth.getSession();if(!session?.access_token)throw new Error("Your session expired. Please log in again.");
+      const {data:{session}}=await authClient.auth.getSession();
+      if(requestEpoch!==voiceConsentEpoch||!voiceConsent.checked)return;
+      if(!session?.access_token)throw new Error("Your session expired. Please log in again.");
       const response=await fetch("https://ebygvxayxgugnbplqbnt.supabase.co/functions/v1/human-code-api",{
         method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_kL4IdLjQMb4vkJd8bQbOuQ_3Iz0NUHo","Authorization":"Bearer "+session.access_token},
-        body:JSON.stringify({action:"voice_chat",message:messageText,history:voiceHistory})
+        body:JSON.stringify({action:"voice_chat",consent:true,consent_version:"2027-01-02-v1",message:messageText,history:voiceHistory}),
+        signal:controller.signal
       });
-      const result=await response.json();if(!response.ok)throw new Error(result.error||"AI Voice is temporarily unavailable.");
+      const result=await response.json();
+      if(requestEpoch!==voiceConsentEpoch||!voiceConsent.checked)return;
+      if(!response.ok)throw new Error(result.error||"AI Voice is temporarily unavailable.");
       const answer=String(result.reply||"");voiceHistory.push({role:"user",content:messageText},{role:"assistant",content:answer});voiceHistory=voiceHistory.slice(-8);
       vReply.textContent="THE HUMAN CODE: "+answer;vStatus.textContent=result.notice||"Reply ready.";
       if(!voiceMuted&&window.speechSynthesis&&answer){window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(answer);utterance.lang=/[؀-ۿ]/.test(answer)?"ur-PK":"en-US";window.speechSynthesis.speak(utterance);}
-    }catch(error){vStatus.textContent=error.message||"Could not send your message.";}
-    finally{voiceBusy=false;vSend.disabled=false;vStart.disabled=false;}
+    }catch(error){if(error.name!=="AbortError"&&requestEpoch===voiceConsentEpoch)vStatus.textContent=error.message||"Could not send your message.";}
+    finally{if(voiceRequestController===controller)voiceRequestController=null;if(requestEpoch===voiceConsentEpoch){voiceBusy=false;vSend.disabled=false;vStart.disabled=false;}}
   };
   vSend.addEventListener("click",()=>{const value=vTyped.value.trim();if(value){vTyped.value="";sendVoiceText(value);}});
   vTyped.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();vSend.click();}});
@@ -49,14 +70,15 @@
     if(!voiceConsent.checked){vStatus.textContent="Please give consent before using AI Voice.";return;}
     if(!SR){vStatus.textContent="Live speech recognition is not supported in this browser. You can type a message below.";return;}
     try{
+      const recognitionEpoch=voiceConsentEpoch;
       recognition=new SR();recognition.lang=navigator.language||"en-US";recognition.continuous=false;recognition.interimResults=true;
       let finalText="";
-      recognition.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=t;else interim+=t;}vTranscript.textContent="You: "+(finalText||interim);};
+      recognition.onresult=e=>{if(recognitionEpoch!==voiceConsentEpoch||!voiceConsent.checked)return;let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=t;else interim+=t;}vTranscript.textContent="You: "+(finalText||interim);};
       recognition.onerror=e=>{vStatus.textContent=e.error==="not-allowed"?"Microphone permission was denied.":"Speech recognition stopped: "+e.error;vStart.disabled=false;vStop.disabled=true;};
-      recognition.onend=()=>{vStart.disabled=false;vStop.disabled=true;if(finalText.trim())sendVoiceText(finalText);else if(vStatus.textContent==="Listening…")vStatus.textContent="No speech detected. Please try again or type a message.";};
+      recognition.onend=()=>{if(recognitionEpoch!==voiceConsentEpoch||!voiceConsent.checked)return;vStart.disabled=false;vStop.disabled=true;if(finalText.trim())sendVoiceText(finalText);else if(vStatus.textContent==="Listening…")vStatus.textContent="No speech detected. Please try again or type a message.";};
       recognition.start();vStart.disabled=true;vStop.disabled=false;vStatus.textContent="Listening…";
     }catch(e){vStatus.textContent="Could not start speech recognition. Please try typing.";vStart.disabled=false;vStop.disabled=true;}
   });
   vStop.addEventListener("click",()=>{if(recognition)recognition.stop();vStatus.textContent="Finishing…";});
-\n  window.addEventListener("beforeunload",release);
+  window.addEventListener("beforeunload",release);
 })();

@@ -21,6 +21,28 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
     const db = ctx.supabaseAdmin;
     const voiceBucket = "private-voice-messages";
 
+    const requireAiConsent = async (
+      userId: string,
+      feature: "story_decoder" | "ai_voice_conversation",
+      requestBody: Record<string, unknown>,
+    ) => {
+      const requiredVersion = "2027-01-02-v1";
+      if (requestBody?.consent !== true || requestBody?.consent_version !== requiredVersion) {
+        return json({ error: "Please review and accept the current privacy consent before using this AI feature.", consent_required: true, consent_version: requiredVersion }, 403);
+      }
+      const { error } = await db.from("privacy_consent_events").insert({
+        user_id: userId,
+        feature,
+        consent_version: requiredVersion,
+        event_type: "processing_authorized",
+      });
+      if (error) {
+        console.error("AI consent audit insert failed:", error.message);
+        return json({ error: "Consent could not be verified right now. Please try again later." }, 503);
+      }
+      return null;
+    };
+
     let body: any;
     try {
       body = await readJsonBodyLimited(req);
@@ -48,10 +70,15 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       const audioMime = String(body?.audio_mime_type ?? "audio/webm").split(";")[0];
       if (!story && !audioBase64) return json({ error: "Please write your story or attach a voice recording." }, 400);
       if (story.length > 12000) return json({ error: "Please keep the written story under 12,000 characters." }, 413);
+      if (!audioBase64 && story.length < 20) return json({ error: "Please share a little more detail (at least 20 characters) so the reflection has context." }, 400);
       if (audioBase64) {
         if (audioBase64.length > 8_500_000) return json({ error: "Voice recording is too large. Please record a shorter story (under about 6 MB)." }, 413);
         const allowedAudio = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
         if (!allowedAudio.includes(audioMime)) return json({ error: "This voice format is not supported. Try recording again." }, 400);
+      }
+      const consentFailure = await requireAiConsent(memberAuth.user.id, "story_decoder", body);
+      if (consentFailure) return consentFailure;
+      if (audioBase64) {
         const binary = Uint8Array.from(atob(audioBase64), c => c.charCodeAt(0));
         const ext = audioMime === "audio/ogg" ? "ogg" : audioMime === "audio/mp4" ? "mp4" : audioMime === "audio/mpeg" ? "mp3" : audioMime === "audio/wav" ? "wav" : "webm";
         const audioFile = new File([binary], "story." + ext, { type: audioMime });
@@ -173,6 +200,10 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         if (audioBase64.length > 8_500_000) return json({ error: "Please record a shorter message (under about 6 MB)." }, 413);
         const allowedAudio = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
         if (!allowedAudio.includes(audioMime)) return json({ error: "This voice format is not supported. Try again." }, 400);
+      }
+      const consentFailure = await requireAiConsent(voiceUser.user.id, "ai_voice_conversation", body);
+      if (consentFailure) return consentFailure;
+      if (audioBase64) {
         const binary = Uint8Array.from(atob(audioBase64), c => c.charCodeAt(0));
         const ext = audioMime === "audio/ogg" ? "ogg" : audioMime === "audio/mp4" ? "mp4" : audioMime === "audio/mpeg" ? "mp3" : audioMime === "audio/wav" ? "wav" : "webm";
         const audioFile = new File([binary], "voice-chat." + ext, { type: audioMime });
