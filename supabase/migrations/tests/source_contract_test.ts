@@ -106,4 +106,16 @@ Deno.test("both AI endpoints validate consent after authenticating the caller", 
   const voiceBranch = edgeFunctionSource.indexOf('if (action === "voice_chat")');
   assert(storyBranch >= 0 && storyAuth > storyBranch, "Story Decoder must authenticate before consent audit");
   assert(voiceBranch >= 0 && voiceAuth > voiceBranch, "AI Voice must authenticate before consent audit");
+
+  const storyValidation = edgeFunctionSource.indexOf('if (!story && !audioBase64)', storyBranch);
+  const storyConsent = edgeFunctionSource.indexOf('memberAuth.user.id, "story_decoder", body', storyBranch);
+  const storyProvider = edgeFunctionSource.indexOf('https://api.groq.com/openai/v1/audio/transcriptions', storyBranch);
+  assert(storyValidation > storyBranch && storyConsent > storyValidation && storyProvider > storyConsent,
+    "Story Decoder must validate basic input, record consent, then call the AI provider");
+
+  const voiceValidation = edgeFunctionSource.indexOf('if (!userText && !audioBase64)', voiceBranch);
+  const voiceConsent = edgeFunctionSource.indexOf('voiceUser.user.id, "ai_voice_conversation", body', voiceBranch);
+  const voiceProvider = edgeFunctionSource.indexOf('https://api.groq.com/openai/v1/audio/transcriptions', voiceBranch);
+  assert(voiceValidation > voiceBranch && voiceConsent > voiceValidation && voiceProvider > voiceConsent,
+    "AI Voice must validate basic input, record consent, then call the AI provider");
 });
