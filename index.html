@@ -101,7 +101,8 @@
 <div class="voice-composer question-recorder">
 <div class="quizfoot"><button id="questionRecordStart" class="ghost" type="button">Record voice question</button><button id="questionRecordStop" class="ghost" type="button" disabled>Stop recording</button><button id="questionAudioClear" class="ghost" type="button" disabled>Remove recording</button></div>
 <audio id="questionAudioPreview" controls class="hidden"></audio>
-<p id="questionAudioStatus" class="voice-status">You can type, record up to 5 minutes, or do both.</p>
+<div id="questionTurnstile" class="turnstile-widget" aria-label="Human verification"></div>
+<p id="questionAudioStatus" class="voice-status">Complete human verification before uploading a voice question. Text-only questions do not require it.</p>
 </div>
 <label for="sessionMode">Preferred session format</label>
 <select id="sessionMode">
@@ -176,7 +177,7 @@
 
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script><script src="auth.js?v=20261216auth1"></script><script src="story.js?v=20261216voice2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded&render=explicit" defer></script><script src="app.js?v=20261205audio5"></script><script src="auth.js?v=20261216auth1"></script><script src="story.js?v=20261216voice2"></script>
 <script>
 (function(){
  const button=document.getElementById("adminSignIn");
