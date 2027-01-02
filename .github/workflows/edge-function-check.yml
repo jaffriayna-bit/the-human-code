@@ -15,6 +15,7 @@ on:
       - "supabase/functions/human-code-api/**"
       - "supabase/migrations/**"
       - "story.js"
+      - "app.js"
       - ".github/workflows/edge-function-check.yml"
 
 permissions:
