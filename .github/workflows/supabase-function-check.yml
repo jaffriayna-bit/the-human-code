@@ -1,0 +1,50 @@
+name: Supabase Edge Function source check
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/human-code-api/**"
+      - "app.js"
+      - "index.html"
+      - ".github/workflows/supabase-function-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/human-code-api/**"
+      - ".github/workflows/supabase-function-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-human-code-api:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Verify exported production baseline blob
+        shell: bash
+        run: |
+          actual="$(git hash-object supabase/functions/human-code-api/production-v22-baseline.ts)"
+          expected="ac8ca5649e82ab83ff7512ba22ce622f6f01843e"
+          if [ "$actual" != "$expected" ]; then
+            echo "The exported production baseline changed."
+            echo "Update the reviewed baseline pin intentionally with the corresponding source review."
+            exit 1
+          fi
+
+      - name: Type-check Edge Function
+        run: deno check --no-lock supabase/functions/human-code-api/index.ts
+
+      - name: Check owner and staff authorization contracts
+        run: deno test --no-check --allow-read supabase/functions/human-code-api/owner_staff_contract_test.ts
+
+      - name: Check frontend JavaScript syntax
+        run: node --check app.js
