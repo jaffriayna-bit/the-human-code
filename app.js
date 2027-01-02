@@ -280,11 +280,15 @@ async function uploadQuestionAudio(){
  if(!questionTurnstileToken)throw new Error("Complete the human verification before uploading your voice question.");
  const turnstileToken=questionTurnstileToken;
  questionTurnstileToken="";
- const prep=await api({action:"question_voice_prepare",mime_type:questionAudioMime,duration_seconds:questionAudioDuration,turnstile_token:turnstileToken});
- if(questionTurnstileWidget!==null)window.turnstile?.reset(questionTurnstileWidget);
- const {error}=await authClient.storage.from(VOICE_BUCKET).uploadToSignedUrl(prep.path,prep.token,questionAudioBlob,{contentType:questionAudioMime,upsert:false});
- if(error)throw error;
- return {question_audio_path:prep.path,question_audio_mime_type:questionAudioMime,question_audio_duration_seconds:questionAudioDuration};
+ let prep;
+ try{
+  prep=await api({action:"question_voice_prepare",mime_type:questionAudioMime,duration_seconds:questionAudioDuration,turnstile_token:turnstileToken});
+  const {error}=await authClient.storage.from(VOICE_BUCKET).uploadToSignedUrl(prep.path,prep.token,questionAudioBlob,{contentType:questionAudioMime,upsert:false});
+  if(error)throw error;
+  return {question_audio_path:prep.path,question_audio_mime_type:questionAudioMime,question_audio_duration_seconds:questionAudioDuration};
+ }finally{
+  if(questionTurnstileWidget!==null)window.turnstile?.reset(questionTurnstileWidget);
+ }
 }
 async function renderTextMessages(root,action,payload){
  root.replaceChildren(el("p","record-meta","Loading messages…"));
