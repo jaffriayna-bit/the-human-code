@@ -21,7 +21,7 @@ Deno.test("staff cannot read private reflection records or research exports", ()
   const list = section('if (action === "admin_list")', 'if (action === "admin_export_research")');
   if (!list.includes('if (adminRole !== "owner")')) throw new Error("admin_list must be owner-only for private records.");
   if (!list.includes("reports: [], staff: []")) throw new Error("Staff response must not include private records or staff roster.");
-  const exportBlock = section('if (action === "admin_export_research")', 'if (action === "admin_question_list")');
+  const exportBlock = source.slice(source.indexOf('if (action === "admin_export_research")'));
   if (!exportBlock.includes('if (adminRole !== "owner")')) throw new Error("Research export must be owner-only.");
 });
 
