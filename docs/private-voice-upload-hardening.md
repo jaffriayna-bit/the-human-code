@@ -53,3 +53,26 @@ These counts are point-in-time observations, not a test of runtime authorization
 ## Explicit non-goals
 
 This draft does not apply migrations, alter RLS or Storage policies, change secrets, deploy the Edge Function, or delete existing audio.
+
+
+## Client IP and anonymous-abuse control decision
+
+The request-IP question is intentionally unresolved rather than guessed.
+
+- Supabase's current log-field reference documents `cf_connecting_ip` as an API-gateway log field. That establishes availability in gateway telemetry, not that a function handler can safely treat a request header as an authenticated client identity.
+- Supabase logging documentation shows request headers can reach Edge Function code, but the docs do not establish that a caller-supplied `cf-connecting-ip` value is always overwritten at the trusted proxy boundary.
+- Do not use the first item of `x-forwarded-for` as an identity key without proving the gateway strips or appends caller-supplied values safely.
+- A read-only aggregate query of the project's recent `edge_logs` and `function_edge_logs` returned no rows during this inspection, so there was no live request sample to validate header behavior. No IP values were retrieved or stored.
+- The frontend currently has no Cloudflare Turnstile integration. Supabase documents Turnstile as a CAPTCHA option for Edge Functions. A Turnstile gate is therefore the safer next candidate for anonymous `question_voice_prepare`, provided a site key and server-side secret are configured and verification is performed before creating a signed upload URL.
+
+### Implementation gate
+
+Before enabling IP-based quotas, run a controlled test through the real Supabase gateway using (a) no IP header, (b) a deliberately spoofed `cf-connecting-ip`, and (c) a deliberately spoofed `x-forwarded-for`. Inspect only redacted/aggregate evidence and prove which value reaches the function from the gateway. Until that is established, do not key a limiter on either header.
+
+A robust rollout should combine Turnstile verification with atomic server-side quotas and one-time upload-attempt records. CAPTCHA alone is not a quota, and per-IP limiting alone does not stop distributed abuse.
+
+References:
+- Supabase log field reference: https://supabase.com/docs/guides/observability/log-field-reference
+- Supabase Edge Function logging: https://supabase.com/docs/guides/functions/logging
+- Supabase Edge Function rate limiting: https://supabase.com/docs/guides/functions/examples/rate-limiting
+- Supabase Cloudflare Turnstile example: https://supabase.com/docs/guides/functions/examples/cloudflare-turnstile-captcha
