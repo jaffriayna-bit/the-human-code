@@ -21,6 +21,28 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
     const db = ctx.supabaseAdmin;
     const voiceBucket = "private-voice-messages";
 
+    const requireAiConsent = async (
+      userId: string,
+      feature: "story_decoder" | "ai_voice_conversation",
+      requestBody: Record<string, unknown>,
+    ) => {
+      const requiredVersion = "2027-01-02-v1";
+      if (requestBody?.consent !== true || requestBody?.consent_version !== requiredVersion) {
+        return json({ error: "Please review and accept the current privacy consent before using this AI feature.", consent_required: true, consent_version: requiredVersion }, 403);
+      }
+      const { error } = await db.from("privacy_consent_events").insert({
+        user_id: userId,
+        feature,
+        consent_version: requiredVersion,
+        event_type: "processing_authorized",
+      });
+      if (error) {
+        console.error("AI consent audit insert failed:", error.message);
+        return json({ error: "Consent could not be verified right now. Please try again later." }, 503);
+      }
+      return null;
+    };
+
     let body: any;
     try {
       body = await readJsonBodyLimited(req);
@@ -39,6 +61,8 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!accessToken) return json({ error: "Please sign in to use Story Decoder." }, 401);
       const { data: memberAuth, error: memberAuthError } = await db.auth.getUser(accessToken);
       if (memberAuthError || !memberAuth?.user) return json({ error: "Your session is invalid or expired. Please log in again." }, 401);
+      const consentFailure = await requireAiConsent(memberAuth.user.id, "story_decoder", body);
+      if (consentFailure) return consentFailure;
       const apiKey = Deno.env.get("GROQ_API_KEY") ?? "";
       if (!apiKey) return json({ error: "AI service is not configured. The owner must add GROQ_API_KEY in Supabase secrets." }, 503);
       const category = String(body?.category ?? "").slice(0, 80);
@@ -163,6 +187,8 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!accessToken) return json({ error: "Please sign in to use AI Voice." }, 401);
       const { data: voiceUser, error: voiceAuthError } = await db.auth.getUser(accessToken);
       if (voiceAuthError || !voiceUser?.user) return json({ error: "Your session is invalid or expired. Please log in again." }, 401);
+      const consentFailure = await requireAiConsent(voiceUser.user.id, "ai_voice_conversation", body);
+      if (consentFailure) return consentFailure;
       const groqKey = Deno.env.get("GROQ_API_KEY") ?? "";
       if (!groqKey) return json({ error: "AI service is not configured." }, 503);
       let userText = String(body?.message ?? "").trim().slice(0, 3000);
