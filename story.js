@@ -70,11 +70,12 @@
     if(!voiceConsent.checked){vStatus.textContent="Please give consent before using AI Voice.";return;}
     if(!SR){vStatus.textContent="Live speech recognition is not supported in this browser. You can type a message below.";return;}
     try{
+      const recognitionEpoch=voiceConsentEpoch;
       recognition=new SR();recognition.lang=navigator.language||"en-US";recognition.continuous=false;recognition.interimResults=true;
       let finalText="";
-      recognition.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=t;else interim+=t;}vTranscript.textContent="You: "+(finalText||interim);};
+      recognition.onresult=e=>{if(recognitionEpoch!==voiceConsentEpoch||!voiceConsent.checked)return;let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=t;else interim+=t;}vTranscript.textContent="You: "+(finalText||interim);};
       recognition.onerror=e=>{vStatus.textContent=e.error==="not-allowed"?"Microphone permission was denied.":"Speech recognition stopped: "+e.error;vStart.disabled=false;vStop.disabled=true;};
-      recognition.onend=()=>{vStart.disabled=false;vStop.disabled=true;if(finalText.trim())sendVoiceText(finalText);else if(vStatus.textContent==="Listening…")vStatus.textContent="No speech detected. Please try again or type a message.";};
+      recognition.onend=()=>{if(recognitionEpoch!==voiceConsentEpoch||!voiceConsent.checked)return;vStart.disabled=false;vStop.disabled=true;if(finalText.trim())sendVoiceText(finalText);else if(vStatus.textContent==="Listening…")vStatus.textContent="No speech detected. Please try again or type a message.";};
       recognition.start();vStart.disabled=true;vStop.disabled=false;vStatus.textContent="Listening…";
     }catch(e){vStatus.textContent="Could not start speech recognition. Please try typing.";vStart.disabled=false;vStop.disabled=true;}
   });
