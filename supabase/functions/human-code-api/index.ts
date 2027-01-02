@@ -61,8 +61,6 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!accessToken) return json({ error: "Please sign in to use Story Decoder." }, 401);
       const { data: memberAuth, error: memberAuthError } = await db.auth.getUser(accessToken);
       if (memberAuthError || !memberAuth?.user) return json({ error: "Your session is invalid or expired. Please log in again." }, 401);
-      const consentFailure = await requireAiConsent(memberAuth.user.id, "story_decoder", body);
-      if (consentFailure) return consentFailure;
       const apiKey = Deno.env.get("GROQ_API_KEY") ?? "";
       if (!apiKey) return json({ error: "AI service is not configured. The owner must add GROQ_API_KEY in Supabase secrets." }, 503);
       const category = String(body?.category ?? "").slice(0, 80);
@@ -76,6 +74,10 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         if (audioBase64.length > 8_500_000) return json({ error: "Voice recording is too large. Please record a shorter story (under about 6 MB)." }, 413);
         const allowedAudio = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
         if (!allowedAudio.includes(audioMime)) return json({ error: "This voice format is not supported. Try recording again." }, 400);
+      }
+      const consentFailure = await requireAiConsent(memberAuth.user.id, "story_decoder", body);
+      if (consentFailure) return consentFailure;
+      if (audioBase64) {
         const binary = Uint8Array.from(atob(audioBase64), c => c.charCodeAt(0));
         const ext = audioMime === "audio/ogg" ? "ogg" : audioMime === "audio/mp4" ? "mp4" : audioMime === "audio/mpeg" ? "mp3" : audioMime === "audio/wav" ? "wav" : "webm";
         const audioFile = new File([binary], "story." + ext, { type: audioMime });
@@ -187,8 +189,6 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
       if (!accessToken) return json({ error: "Please sign in to use AI Voice." }, 401);
       const { data: voiceUser, error: voiceAuthError } = await db.auth.getUser(accessToken);
       if (voiceAuthError || !voiceUser?.user) return json({ error: "Your session is invalid or expired. Please log in again." }, 401);
-      const consentFailure = await requireAiConsent(voiceUser.user.id, "ai_voice_conversation", body);
-      if (consentFailure) return consentFailure;
       const groqKey = Deno.env.get("GROQ_API_KEY") ?? "";
       if (!groqKey) return json({ error: "AI service is not configured." }, 503);
       let userText = String(body?.message ?? "").trim().slice(0, 3000);
@@ -199,6 +199,10 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
         if (audioBase64.length > 8_500_000) return json({ error: "Please record a shorter message (under about 6 MB)." }, 413);
         const allowedAudio = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
         if (!allowedAudio.includes(audioMime)) return json({ error: "This voice format is not supported. Try again." }, 400);
+      }
+      const consentFailure = await requireAiConsent(voiceUser.user.id, "ai_voice_conversation", body);
+      if (consentFailure) return consentFailure;
+      if (audioBase64) {
         const binary = Uint8Array.from(atob(audioBase64), c => c.charCodeAt(0));
         const ext = audioMime === "audio/ogg" ? "ogg" : audioMime === "audio/mp4" ? "mp4" : audioMime === "audio/mpeg" ? "mp3" : audioMime === "audio/wav" ? "wav" : "webm";
         const audioFile = new File([binary], "voice-chat." + ext, { type: audioMime });
