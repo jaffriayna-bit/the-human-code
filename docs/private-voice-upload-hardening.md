@@ -76,3 +76,33 @@ References:
 - Supabase Edge Function logging: https://supabase.com/docs/guides/functions/logging
 - Supabase Edge Function rate limiting: https://supabase.com/docs/guides/functions/examples/rate-limiting
 - Supabase Cloudflare Turnstile example: https://supabase.com/docs/guides/functions/examples/cloudflare-turnstile-captcha
+
+
+## Turnstile verification requirements (checked against current vendor docs)
+
+The implementation should validate Turnstile directly inside `human-code-api` before the handler creates any signed upload capability. A separate public verification endpoint that returns only `{success:true}` is not sufficient unless the result is cryptographically bound to the exact upload request; otherwise a caller could reuse the verification result.
+
+Server-side validation requirements:
+
+- Require a non-empty token no longer than 2,048 characters.
+- POST to Cloudflare Siteverify using the server-side secret stored only in Supabase Function secrets.
+- Fail closed on missing secret, network error, non-2xx response, malformed response, or unsuccessful validation.
+- Require the expected hostname and an explicit action such as `question_voice_prepare`; do not accept a token issued for another page/action.
+- Treat tokens as single-use and short-lived (Cloudflare documents a five-minute validity period). Reset/re-render the widget after each attempted submission.
+- Use a UUID idempotency key only to safely retry the same verification attempt; do not use it to make a fresh token reusable.
+- Do not pass `remoteip` until the Edge Function's client-IP header has been proven trustworthy. Cloudflare marks this parameter optional.
+
+The official Supabase example currently reads the first `x-forwarded-for` value. Do not copy that logic into a security limiter without independent proof that the gateway sanitizes the header: the first value can be caller-supplied in common proxy configurations. Turnstile validation does not require sending the IP.
+
+### Remaining configuration required
+
+- A Cloudflare Turnstile **site key** for the browser widget (public).
+- A Cloudflare Turnstile **secret key** stored as a Supabase Edge Function secret (private).
+- An exact allowed hostname list for the production site and any explicitly approved test hostname.
+- A reviewed decision about whether anonymous audio intake should be CAPTCHA-gated for every upload or only after an abuse threshold.
+
+No credentials have been created or changed as part of this draft.
+
+References:
+- Supabase Turnstile Edge Function example: https://supabase.com/docs/guides/functions/examples/cloudflare-turnstile
+- Cloudflare Siteverify requirements, token length, single-use behavior, and five-minute validity: https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
