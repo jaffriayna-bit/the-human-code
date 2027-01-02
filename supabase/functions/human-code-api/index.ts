@@ -13,6 +13,7 @@ const json = (body: unknown, status = 200) =>
   });
 
 import { readJsonBodyLimited } from "./request_body.ts";
+import { normalizeStoryAnalysis } from "./story_output.ts";
 Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
@@ -171,36 +172,12 @@ Deno.serve(withSupabase({ auth: "none" }, async (req: Request, ctx) => {
           console.error("Story visualization generation failed:", imageError);
         }
       }
-      const safeArray = (value: unknown, max: number) => Array.isArray(value) ? value.slice(0, max) : [];
       return json({
         analyzed: true,
         visualization_image: visualizationImage,
         visualization_available: !!visualizationImage,
         transcription: audioBase64 ? story : null,
-        analysis: {
-          overview: String(analysis.overview ?? ""),
-          events: safeArray(analysis.events, 5),
-          emotions: safeArray(analysis.emotions, 6),
-          possible_patterns: safeArray(analysis.possible_patterns, 5),
-          strengths: safeArray(analysis.strengths, 5),
-          reflection_areas: safeArray(analysis.reflection_areas, 5),
-          takeaways: safeArray(analysis.takeaways, 4),
-          story_points: safeArray(analysis.story_points, 5).map((item: any, index: number) => ({
-            point_id: String(item?.point_id ?? "point-" + (index + 1)).slice(0, 40),
-            point: String(item?.point ?? "").slice(0, 240),
-            what_you_said: String(item?.what_you_said ?? "").slice(0, 600),
-            possible_meaning: String(item?.possible_meaning ?? "").slice(0, 600),
-            evidence: String(item?.evidence ?? "").slice(0, 500),
-            solutions: safeArray(item?.solutions, 3).map((v: unknown) => String(v).slice(0, 300)),
-            first_step: String(item?.first_step ?? "").slice(0, 300)
-          })),
-          action_plan: safeArray(analysis.action_plan, 5).map((item: any) => ({
-            step: String(item?.step ?? "").slice(0, 400),
-            timing: String(item?.timing ?? "").slice(0, 120),
-            success_signal: String(item?.success_signal ?? "").slice(0, 300)
-          })),
-          gentle_note: String(analysis.gentle_note ?? "This is a reflective interpretation, not a clinical assessment.")
-        },
+        analysis: normalizeStoryAnalysis(analysis),
         notice: "Your story was processed for this response and is not saved in the THE HUMAN CODE database."
       });
     }
