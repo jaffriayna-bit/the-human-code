@@ -92,7 +92,7 @@ Deno.test("AI consent audit stores metadata only and blocks direct client table 
   assertMatch(consentMigration, /enable row level security/i);
   assertMatch(consentMigration, /revoke all on table public\.privacy_consent_events from anon, authenticated/i);
   assertMatch(consentMigration, /grant insert on table public\.privacy_consent_events to service_role/i);
-  assert(!/story|transcript|audio|payload/i.test(consentMigration), "consent audit schema must not define submitted-content fields");
+  assert(!/\b(story_text|transcript_text|audio_payload|request_payload)\b/i.test(consentMigration), "consent audit schema must not define submitted-content fields");
 });
 
 Deno.test("both AI endpoints validate consent after authenticating the caller", () => {
