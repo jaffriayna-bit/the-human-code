@@ -32,6 +32,7 @@
     if(recognition){try{recognition.abort();}catch{}recognition=null;}
     if(voiceRequestController){voiceRequestController.abort();voiceRequestController=null;}
     voiceHistory=[];
+    voiceBusy=false;
     vTranscript.textContent="";
     vReply.textContent="";
     vStatus.textContent="Consent withdrawn. Local conversation cleared; requests already received by providers cannot be recalled.";
