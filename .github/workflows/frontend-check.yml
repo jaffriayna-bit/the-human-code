@@ -1,0 +1,39 @@
+name: Frontend checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "story.js"
+      - "index.html"
+      - "privacy.html"
+      - ".github/workflows/frontend-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-dom-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check Story Decoder JavaScript syntax
+        run: node --check story.js
+
+      - name: Check Story Decoder DOM references
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const js = fs.readFileSync('story.js', 'utf8');
+          const ids = new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map(m => m[1]));
+          const refs = [...js.matchAll(/getElementById\(["']([^"']+)["']\)/g)].map(m => m[1]);
+          const missing = [...new Set(refs)].filter(id => !ids.has(id));
+          if (missing.length) {
+            console.error('Missing DOM IDs:', missing.join(', '));
+            process.exit(1);
+          }
+          console.log('Verified ' + new Set(refs).size + ' referenced DOM IDs.');
+          NODE

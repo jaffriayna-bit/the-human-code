@@ -69,13 +69,13 @@
 <label for="storyTitle">Story title (optional)</label>
 <input id="storyTitle" type="text" maxlength="100" placeholder="Give your experience a short title">
 <label for="storyText">Your story</label>
-<textarea id="storyText" rows="7" maxlength="12000" placeholder="Start wherever it feels comfortable. Share only what you choose." required></textarea>
+<textarea id="storyText" rows="7" maxlength="12000" placeholder="Start wherever it feels comfortable. Share only what you choose."></textarea>
 <div class="story-voice-tools hidden" id="storyVoiceTools">
 <div class="quizfoot"><button id="storyRecordStart" class="ghost" type="button">Record voice</button><button id="storyRecordStop" class="ghost" type="button" disabled>Stop recording</button><button id="storyAudioClear" class="ghost" type="button" disabled>Remove recording</button></div>
 <audio id="storyAudioPreview" controls class="hidden"></audio>
-<p id="storyVoiceStatus" class="voice-status">Voice recording is only previewed in this browser. It is not uploaded.</p>
+<p id="storyVoiceStatus" class="voice-status">Voice recording is previewed in this browser. It is uploaded for transcription only if you submit it with consent.</p>
 </div>
-<label class="consent"><input id="storyPrivacyConfirm" type="checkbox" required><span>I consent to send my story or voice recording to Groq AI for transcription (if voice) and reflection. It will not be saved in THE HUMAN CODE database. The AI provider will process the content.</span></label>
+<label class="consent"><input id="storyPrivacyConfirm" type="checkbox" required><span>I consent to send my story or voice recording to the project’s Supabase function and Groq for transcription (if voice) and AI reflection. If image generation is enabled, a short AI-generated overview may also be sent to Cloudflare to create an illustration. The content is not saved in the THE HUMAN CODE app database; external providers process it under their own terms. See the <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a>.</span></label>
 <button class="primary" id="storyPreviewButton" type="submit">Analyze my story <span>→</span></button>
 <p id="storyDraftMessage" class="notice" role="status" aria-live="polite">AI-generated reflection appears below. It is non-clinical and may be imperfect. Do not share passwords, contact details, or information you do not want processed by the AI provider.</p>
 <div id="storyDraftPreview" class="story-preview hidden" aria-live="polite"></div>
@@ -176,7 +176,7 @@
 
 <footer><span>© <span id="year"></span> Ayna Jaffri</span><span><a href="privacy.html">Privacy notice</a> · Non-clinical reflection</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script><script src="auth.js?v=20261216auth1"></script><script src="story.js?v=20261216voice2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script><script src="app.js?v=20261205audio5"></script><script src="auth.js?v=20261216auth1"></script><script src="story.js?v=20261229consent3"></script>
 <script>
 (function(){
  const button=document.getElementById("adminSignIn");
