@@ -54,3 +54,16 @@ html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}body{min-width:320px}b
 .story-preview{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
 .story-preview h3{color:var(--accent);white-space:normal}
 @media(max-width:560px){.story-types{grid-template-columns:1fr}.story-type{min-height:64px}}
+
+
+/* Story Decoder: structured, accessible problem-to-solution map */
+.story-solution-map{display:grid;gap:1rem;margin:1.5rem 0}
+.story-point-card{border:1px solid var(--line,rgba(120,130,150,.28));border-radius:16px;padding:1rem;background:var(--panel,rgba(127,127,127,.05));min-width:0}
+.story-point-card h4{margin:.1rem 0 .8rem;font-size:1.08rem}
+.story-point-card h5{margin:.8rem 0 .25rem;font-size:.9rem}
+.story-point-card p{margin:.25rem 0;line-height:1.55;overflow-wrap:anywhere}
+.story-point-card ul,.story-action-plan ol{padding-left:1.35rem}
+.story-point-card li,.story-action-plan li{margin:.4rem 0;line-height:1.5}
+.story-action-plan{border:1px solid var(--line,rgba(120,130,150,.28));border-radius:16px;padding:1rem;margin:1.5rem 0}
+.story-action-plan h3{margin-top:0}
+@media(min-width:760px){.story-solution-map{grid-template-columns:repeat(2,minmax(0,1fr))}.story-solution-map>h3,.story-solution-map>p{grid-column:1/-1}}

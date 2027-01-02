@@ -8,12 +8,14 @@ on:
       - "supabase/functions/human-code-api/**"
       - "supabase/migrations/**"
       - "story.js"
+      - "app.js"
       - ".github/workflows/edge-function-check.yml"
   pull_request:
     paths:
       - "supabase/functions/human-code-api/**"
       - "supabase/migrations/**"
       - "story.js"
+      - "app.js"
       - ".github/workflows/edge-function-check.yml"
 
 permissions:
@@ -49,8 +51,14 @@ jobs:
         run: deno check supabase/functions/human-code-api/index.ts
       - name: Syntax-check Story Decoder and AI Voice frontend
         run: node --check story.js
+
+      - name: Syntax-check app frontend
+        run: node --check app.js
       - name: Test bounded JSON request parser
         run: deno test supabase/functions/human-code-api/request_body_test.ts
+
+      - name: Test Story Solution Map output contract
+        run: deno test --allow-read supabase/functions/human-code-api/story_solution_map_test.ts
       - name: Test draft SQL source contracts (static only)
         run: deno test --allow-read=./supabase/migrations,./supabase/functions,./docs supabase/migrations/tests/source_contract_test.ts
       - name: Test call-start guard in embedded PostgreSQL (not Supabase parity)
