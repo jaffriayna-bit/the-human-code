@@ -254,9 +254,34 @@ questionStart?.addEventListener("click",async()=>{
 });
 questionStop?.addEventListener("click",()=>{if(questionRecorder?.state==="recording")questionRecorder.stop();});
 questionClear?.addEventListener("click",()=>{questionAudioBlob=null;questionAudioMime="";questionAudioDuration=0;questionPreview.pause();questionPreview.removeAttribute("src");questionPreview.classList.add("hidden");questionClear.disabled=true;questionAudioStatus.textContent="Voice recording removed. You can record again.";});
+let questionTurnstileToken="";
+let questionTurnstileWidget=null;
+const QUESTION_TURNSTILE_SITE_KEY="REPLACE_WITH_CLOUDFLARE_TURNSTILE_SITE_KEY";
+function initQuestionTurnstile(){
+ const root=$("questionTurnstile");
+ if(!root)return;
+ if(!QUESTION_TURNSTILE_SITE_KEY||QUESTION_TURNSTILE_SITE_KEY.startsWith("REPLACE_")){
+  root.textContent="Voice upload verification is not configured yet.";
+  return;
+ }
+ if(!window.turnstile){root.textContent="Human verification is loading. Please wait.";return;}
+ questionTurnstileWidget=window.turnstile.render(root,{
+  sitekey:QUESTION_TURNSTILE_SITE_KEY,
+  action:"question_voice_prepare",
+  callback:(token)=>{questionTurnstileToken=token;},
+  "expired-callback":()=>{questionTurnstileToken="";},
+  "error-callback":()=>{questionTurnstileToken="";},
+ });
+}
+window.onTurnstileLoaded=initQuestionTurnstile;
+if(window.turnstile)initQuestionTurnstile();
 async function uploadQuestionAudio(){
  if(!questionAudioBlob)return null;
- const prep=await api({action:"question_voice_prepare",mime_type:questionAudioMime,duration_seconds:questionAudioDuration});
+ if(!questionTurnstileToken)throw new Error("Complete the human verification before uploading your voice question.");
+ const turnstileToken=questionTurnstileToken;
+ questionTurnstileToken="";
+ const prep=await api({action:"question_voice_prepare",mime_type:questionAudioMime,duration_seconds:questionAudioDuration,turnstile_token:turnstileToken});
+ if(questionTurnstileWidget!==null)window.turnstile?.reset(questionTurnstileWidget);
  const {error}=await authClient.storage.from(VOICE_BUCKET).uploadToSignedUrl(prep.path,prep.token,questionAudioBlob,{contentType:questionAudioMime,upsert:false});
  if(error)throw error;
  return {question_audio_path:prep.path,question_audio_mime_type:questionAudioMime,question_audio_duration_seconds:questionAudioDuration};
