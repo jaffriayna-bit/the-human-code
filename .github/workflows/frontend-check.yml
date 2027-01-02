@@ -35,5 +35,5 @@ jobs:
             console.error('Missing DOM IDs:', missing.join(', '));
             process.exit(1);
           }
-          console.log(\`Verified \${new Set(refs).size} referenced DOM IDs.\`);
+          console.log('Verified ' + new Set(refs).size + ' referenced DOM IDs.');
           NODE
