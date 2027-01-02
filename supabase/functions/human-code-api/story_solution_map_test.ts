@@ -34,7 +34,7 @@ Deno.test("Story Decoder explains that interpretations are tentative", () => {
   if (!frontend.includes("Interpretations are possibilities, not facts.")) {
     throw new Error("The user-facing uncertainty notice is missing.");
   }
-  if (!backend.includes("possible interpretation")) {
+  if (!backend.includes("possible_meaning must be clearly tentative, not fact")) {
     throw new Error("The AI prompt does not require tentative interpretations.");
   }
 });
