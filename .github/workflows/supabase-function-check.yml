@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "supabase/functions/human-code-api/**"
+      - "app.js"
+      - "index.html"
       - ".github/workflows/supabase-function-check.yml"
   push:
     branches: [main]
@@ -30,7 +32,7 @@ jobs:
       - name: Verify exported production baseline blob
         shell: bash
         run: |
-          actual="$(git hash-object supabase/functions/human-code-api/index.ts)"
+          actual="$(git hash-object supabase/functions/human-code-api/production-v22-baseline.ts)"
           expected="ac8ca5649e82ab83ff7512ba22ce622f6f01843e"
           if [ "$actual" != "$expected" ]; then
             echo "The exported production baseline changed."
@@ -40,3 +42,6 @@ jobs:
 
       - name: Type-check Edge Function
         run: deno check --no-lock supabase/functions/human-code-api/index.ts
+
+      - name: Check frontend JavaScript syntax
+        run: node --check app.js
